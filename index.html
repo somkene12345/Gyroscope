@@ -1,10 +1,9 @@
-html
 <!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>2D Gimbal Level</title>
+  <title>3D Ray-Traced Gimbal</title>
   <!-- Tailwind CSS -->
   <script src="https://cdn.tailwindcss.com"></script>
   <!-- Inter & JetBrains Mono Fonts -->
@@ -27,349 +26,865 @@ html
 
   <style>
     html, body {
-      min-height: 100%;
       margin: 0;
       padding: 0;
-      background-color: #090d16;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #060911;
       color: #f1f5f9;
       overscroll-behavior: none;
       -webkit-tap-highlight-color: transparent;
+      touch-action: none;
     }
 
-    /* Subtle grid inside the gimbal square */
-    .gimbal-grid {
-      background-image:
-        linear-gradient(to right, rgba(148, 163, 184, 0.12) 1px, transparent 1px),
-        linear-gradient(to bottom, rgba(148, 163, 184, 0.12) 1px, transparent 1px);
-      background-size: 20% 20%;
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
     }
 
-    /* Hardware-accelerated rotation */
-    .gimbal-square {
-      will-change: transform;
-      transform-origin: center center;
+    /* Translucent glass HUD */
+    .glass-panel {
+      background: rgba(10, 15, 28, 0.72);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(148, 163, 184, 0.16);
     }
 
-    /* Custom range slider styling */
-    input[type="range"].gimbal-slider {
+    /* Custom range sliders */
+    input[type="range"].hud-slider {
       -webkit-appearance: none;
       appearance: none;
       background: transparent;
       cursor: pointer;
     }
 
-    input[type="range"].gimbal-slider::-webkit-slider-runnable-track {
-      height: 6px;
+    input[type="range"].hud-slider::-webkit-slider-runnable-track {
+      height: 5px;
       border-radius: 9999px;
-      background: #1e293b;
-      border: 1px solid #334155;
+      background: rgba(30, 41, 59, 0.9);
+      border: 1px solid rgba(71, 85, 105, 0.6);
     }
 
-    input[type="range"].gimbal-slider::-webkit-slider-thumb {
+    input[type="range"].hud-slider::-webkit-slider-thumb {
       -webkit-appearance: none;
       appearance: none;
-      margin-top: -7px;
-      height: 20px;
-      width: 20px;
+      margin-top: -6px;
+      height: 17px;
+      width: 17px;
       border-radius: 9999px;
       background: #38bdf8;
-      border: 2px solid #0f172a;
-      box-shadow: 0 0 12px rgba(56, 189, 248, 0.5);
+      border: 2px solid #090d16;
+      box-shadow: 0 0 10px rgba(56, 189, 248, 0.6);
     }
 
-    input[type="range"].gimbal-slider::-moz-range-track {
-      height: 6px;
+    input[type="range"].hud-slider::-moz-range-track {
+      height: 5px;
       border-radius: 9999px;
-      background: #1e293b;
-      border: 1px solid #334155;
+      background: rgba(30, 41, 59, 0.9);
+      border: 1px solid rgba(71, 85, 105, 0.6);
     }
 
-    input[type="range"].gimbal-slider::-moz-range-thumb {
-      height: 20px;
-      width: 20px;
+    input[type="range"].hud-slider::-moz-range-thumb {
+      height: 17px;
+      width: 17px;
       border-radius: 9999px;
       background: #38bdf8;
-      border: 2px solid #0f172a;
-      box-shadow: 0 0 12px rgba(56, 189, 248, 0.5);
+      border: 2px solid #090d16;
+      box-shadow: 0 0 10px rgba(56, 189, 248, 0.6);
+    }
+
+    /* Smooth drawer collapse */
+    #drawerContent {
+      transition: max-height 0.28s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.22s ease;
+      overflow: hidden;
+    }
+    #drawerContent.collapsed {
+      max-height: 0 !important;
+      opacity: 0;
+      pointer-events: none;
     }
   </style>
 </head>
-<body class="min-h-screen w-full flex flex-col items-center justify-between p-4 sm:p-6 bg-[#090d16] text-slate-100 select-none">
+<body class="relative w-full h-full select-none font-sans">
 
-  <!-- Top Header & Status Bar -->
-  <header class="w-full max-w-md flex items-center justify-between gap-3 pt-1">
-    <div>
-      <h1 class="text-lg sm:text-xl font-bold tracking-tight text-white flex items-center gap-2">
-        <span class="inline-block w-2.5 h-2.5 rounded-full bg-cyan-400 transition-colors duration-300" id="headerDot"></span>
-        Gimbal Level
-      </h1>
-      <p class="text-xs text-slate-400">2D Horizon-Locked • Multi-Sensor</p>
+  <!-- Full-Viewport WebGL Ray-Tracing Canvas -->
+  <canvas id="glCanvas"></canvas>
+
+  <!-- WebGL Error Fallback Message -->
+  <div id="webglError" class="hidden fixed inset-0 z-50 flex items-center justify-center p-6 bg-[#060911] text-center">
+    <div class="glass-panel max-w-sm rounded-2xl p-6 space-y-3">
+      <h2 class="text-lg font-bold text-rose-400">WebGL Unavailable</h2>
+      <p class="text-sm text-slate-300">Your browser or device could not initialize the WebGL ray-tracing shader. Please enable hardware acceleration or try a modern mobile browser.</p>
+    </div>
+  </div>
+
+  <!-- Top HUD Bar -->
+  <header class="fixed top-0 left-0 right-0 z-20 p-3 sm:p-4 pointer-events-none flex flex-col gap-2">
+    <div class="max-w-xl w-full mx-auto flex items-center justify-between gap-2 pointer-events-auto">
+      <!-- Title & Level Dot -->
+      <div class="glass-panel rounded-2xl px-3.5 py-2 flex items-center gap-2.5 shadow-lg">
+        <span id="levelDot" class="w-2.5 h-2.5 rounded-full bg-emerald-400 shadow-[0_0_10px_rgba(52,211,153,0.85)] transition-colors duration-200"></span>
+        <div>
+          <h1 class="text-xs sm:text-sm font-bold tracking-tight text-white leading-tight">3D Ray-Traced Gimbal</h1>
+          <p id="levelStateText" class="text-[10px] font-mono text-emerald-300/90 leading-tight">LEVEL • 3-AXIS LOCK</p>
+        </div>
+      </div>
+
+      <!-- Mode / Status Badge -->
+      <div id="statusBadge" class="glass-panel rounded-full px-3 py-1.5 flex items-center gap-1.5 text-[11px] font-medium text-slate-200 shadow-lg">
+        <span id="statusDot" class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
+        <span id="statusText">Waiting...</span>
+      </div>
     </div>
 
-    <!-- Active Source Badge -->
-    <div id="statusBadge" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium bg-slate-800/90 border border-slate-700 text-slate-300 transition-all duration-300">
-      <span id="statusDot" class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
-      <span id="statusText">Waiting for Sensor</span>
+    <!-- Compact Telemetry Readout Pills -->
+    <div class="max-w-xl w-full mx-auto grid grid-cols-3 gap-2 pointer-events-none">
+      <div class="glass-panel rounded-xl px-2.5 py-1.5 flex items-baseline justify-between font-mono shadow-md">
+        <span class="text-[10px] text-slate-400">α YAW</span>
+        <span id="readoutYaw" class="text-xs sm:text-sm font-bold text-slate-100">0.0°</span>
+      </div>
+      <div class="glass-panel rounded-xl px-2.5 py-1.5 flex items-baseline justify-between font-mono shadow-md">
+        <span class="text-[10px] text-slate-400">β PITCH</span>
+        <span id="readoutPitch" class="text-xs sm:text-sm font-bold text-cyan-300">0.0°</span>
+      </div>
+      <div class="glass-panel rounded-xl px-2.5 py-1.5 flex items-baseline justify-between font-mono shadow-md">
+        <span class="text-[10px] text-slate-400">γ ROLL</span>
+        <span id="readoutRoll" class="text-xs sm:text-sm font-bold text-cyan-300">0.0°</span>
+      </div>
     </div>
   </header>
 
-  <!-- Main Gimbal Viewport -->
-  <main class="flex-1 w-full max-w-md flex flex-col items-center justify-center my-3">
-    <!-- Outer Fixed Reference Ring -->
-    <div class="relative w-64 h-64 sm:w-72 sm:h-72 flex items-center justify-center rounded-full border border-slate-800/90 bg-slate-900/40 shadow-[inset_0_0_40px_rgba(0,0,0,0.6)]">
+  <!-- Subtle Orbit Hint -->
+  <div class="fixed bottom-16 right-3 z-10 pointer-events-none opacity-60 hidden sm:block">
+    <span class="glass-panel rounded-full px-2.5 py-1 text-[10px] font-mono text-slate-300">Drag to orbit</span>
+  </div>
 
-      <!-- Degree Tick Marks (Fixed to Device Frame) -->
-      <div class="absolute inset-0 pointer-events-none">
-        <div class="absolute top-1 left-1/2 -translate-x-1/2 w-0.5 h-3 bg-slate-500 rounded-full"></div>
-        <div class="absolute bottom-1 left-1/2 -translate-x-1/2 w-0.5 h-3 bg-slate-500 rounded-full"></div>
-        <div class="absolute left-1 top-1/2 -translate-y-1/2 h-0.5 w-3 bg-slate-500 rounded-full"></div>
-        <div class="absolute right-1 top-1/2 -translate-y-1/2 h-0.5 w-3 bg-slate-500 rounded-full"></div>
-      </div>
-
-      <!-- Fixed Center Reference Dot -->
-      <div class="absolute w-3 h-3 rounded-full border-2 border-slate-400/70 z-20 pointer-events-none"></div>
-
-      <!-- Counter-Rotating 2D Gimbal Square -->
-      <div
-        id="gimbalSquare"
-        class="gimbal-square relative w-44 h-44 sm:w-48 sm:h-48 rounded-2xl border-2 border-cyan-400 bg-slate-900/75 backdrop-blur-sm gimbal-grid shadow-[0_0_30px_rgba(34,211,238,0.22)] flex items-center justify-center overflow-hidden transition-colors duration-200"
-      >
-        <!-- Corner Brackets -->
-        <div class="accent-border absolute top-2 left-2 w-4 h-4 border-t-2 border-l-2 border-cyan-300/80 rounded-tl-md transition-colors duration-200"></div>
-        <div class="accent-border absolute top-2 right-2 w-4 h-4 border-t-2 border-r-2 border-cyan-300/80 rounded-tr-md transition-colors duration-200"></div>
-        <div class="accent-border absolute bottom-2 left-2 w-4 h-4 border-b-2 border-l-2 border-cyan-300/80 rounded-bl-md transition-colors duration-200"></div>
-        <div class="accent-border absolute bottom-2 right-2 w-4 h-4 border-b-2 border-r-2 border-cyan-300/80 rounded-br-md transition-colors duration-200"></div>
-
-        <!-- Horizon Line -->
-        <div id="horizonLine" class="absolute w-full h-0.5 bg-cyan-400/90 shadow-[0_0_8px_rgba(34,211,238,0.7)] transition-colors duration-200"></div>
-
-        <!-- Vertical Crosshair -->
-        <div class="absolute h-full w-px bg-slate-400/25"></div>
-
-        <!-- Center Reticle -->
-        <div id="reticle" class="relative z-10 w-8 h-8 rounded-full border border-cyan-400/80 flex items-center justify-center transition-colors duration-200">
-          <div id="reticleDot" class="w-1.5 h-1.5 rounded-full bg-cyan-400 transition-colors duration-200"></div>
+  <!-- Bottom Collapsible Control Drawer -->
+  <section class="fixed bottom-0 left-0 right-0 z-20 p-3 sm:p-4 pointer-events-none">
+    <div class="max-w-xl w-full mx-auto glass-panel rounded-2xl shadow-2xl pointer-events-auto overflow-hidden">
+      <!-- Drawer Toggle Header -->
+      <div class="flex items-center justify-between px-3.5 py-2.5">
+        <div class="flex items-center gap-2">
+          <button
+            id="enableSensorsBtn"
+            type="button"
+            class="px-3 py-1.5 rounded-xl text-[11px] font-semibold bg-cyan-500 hover:bg-cyan-400 active:scale-[0.97] text-slate-950 shadow-md shadow-cyan-500/20 transition cursor-pointer"
+          >
+            Enable Sensors
+          </button>
+          <button
+            id="calibrateBtn"
+            type="button"
+            class="px-3 py-1.5 rounded-xl text-[11px] font-semibold bg-slate-800/90 hover:bg-slate-700 active:scale-[0.97] text-slate-100 border border-slate-700/80 transition cursor-pointer"
+          >
+            Calibrate / Zero
+          </button>
         </div>
 
-        <!-- Level Stamp -->
-        <span
-          id="levelLabel"
-          class="absolute bottom-3 text-[10px] font-mono font-bold tracking-[0.25em] uppercase text-cyan-300/80 transition-colors duration-200"
+        <button
+          id="drawerToggleBtn"
+          type="button"
+          class="flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-[11px] font-medium text-slate-300 hover:text-white hover:bg-slate-800/70 transition cursor-pointer"
+          aria-expanded="false"
         >
-          LEVEL
-        </span>
-      </div>
-    </div>
-
-    <!-- Live Telemetry Readout -->
-    <div class="mt-4 w-full flex flex-col items-center">
-      <div class="flex items-baseline gap-1 font-mono">
-        <span id="angleReadout" class="text-5xl font-bold tracking-tight text-emerald-400 transition-colors duration-200">0.0</span>
-        <span class="text-2xl font-semibold text-slate-400">°</span>
-      </div>
-      <div class="mt-1 flex items-center gap-2 text-xs text-slate-400 font-mono">
-        <span id="directionText">PERFECTLY LEVEL</span>
-        <span class="text-slate-600">•</span>
-        <span id="offsetText">ZERO: 0.0°</span>
-      </div>
-    </div>
-  </main>
-
-  <!-- Bottom Controls & Always-Visible Diagnostic Log -->
-  <section class="w-full max-w-md bg-slate-900/90 border border-slate-800 rounded-2xl p-4 shadow-xl space-y-3">
-    <!-- Action Buttons -->
-    <div class="grid grid-cols-2 gap-2.5">
-      <button
-        id="sensorBtn"
-        type="button"
-        class="flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-sm font-semibold bg-cyan-500 hover:bg-cyan-400 active:scale-[0.98] text-slate-950 shadow-lg shadow-cyan-500/20 transition-all cursor-pointer"
-      >
-        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
-          <path stroke-linecap="round" stroke-linejoin="round" d="M12 3v2m0 14v2m9-9h-2M5 12H3m15.364-6.364-1.414 1.414M7.05 16.95l-1.414 1.414m12.728 0-1.414-1.414M7.05 7.05 5.636 5.636M12 8a4 4 0 100 8 4 4 0 000-8z" />
-        </svg>
-        <span id="sensorBtnText">Retry Sensors</span>
-      </button>
-
-      <button
-        id="calibrateBtn"
-        type="button"
-        class="flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-sm font-semibold bg-slate-800 hover:bg-slate-700 active:scale-[0.98] text-slate-100 border border-slate-700 transition-all cursor-pointer"
-      >
-        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
-          <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
-        </svg>
-        <span>Calibrate / Zero</span>
-      </button>
-    </div>
-
-    <!-- Manual Roll Simulation Slider -->
-    <div class="pt-0.5 space-y-1.5">
-      <div class="flex items-center justify-between text-xs">
-        <label for="rollSlider" class="font-medium text-slate-300 flex items-center gap-1.5">
-          <span>Manual Roll Simulation</span>
-        </label>
-        <button id="resetSimBtn" type="button" class="text-cyan-400 hover:text-cyan-300 font-mono text-[11px] underline underline-offset-2 cursor-pointer">
-          Reset 0°
+          <span>Controls</span>
+          <svg id="drawerChevron" class="w-3.5 h-3.5 transition-transform duration-200" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="m19 15-7-7-7 7" />
+          </svg>
         </button>
       </div>
-      <div class="flex items-center gap-2.5">
-        <span class="text-[11px] font-mono text-slate-500 w-7 text-right">-90°</span>
-        <input
-          id="rollSlider"
-          type="range"
-          min="-90"
-          max="90"
-          step="0.5"
-          value="0"
-          class="gimbal-slider w-full"
-        />
-        <span class="text-[11px] font-mono text-slate-500 w-7">+90°</span>
-      </div>
-    </div>
 
-    <!-- Feedback Banner -->
-    <div id="messageBox" class="hidden rounded-xl px-3 py-1.5 text-xs bg-slate-800/80 border border-slate-700 text-slate-300 text-center"></div>
+      <!-- Expandable Drawer Body -->
+      <div id="drawerContent" class="collapsed px-3.5 pb-3.5 space-y-3 border-t border-slate-700/40" style="max-height: 460px;">
+        <!-- Quick Actions Row -->
+        <div class="grid grid-cols-3 gap-2 pt-3">
+          <button
+            id="resetCamBtn"
+            type="button"
+            class="py-1.5 px-2 rounded-xl text-[11px] font-medium bg-slate-800/80 hover:bg-slate-700 text-slate-200 border border-slate-700/70 transition cursor-pointer"
+          >
+            Reset Camera
+          </button>
 
-    <!-- ALWAYS-VISIBLE Compact Diagnostic Log Box -->
-    <div class="p-3 rounded-xl bg-slate-950 border border-slate-800 font-mono text-[10px] sm:text-[11px] leading-relaxed text-slate-300 space-y-1.5">
-      <div class="flex items-center justify-between border-b border-slate-800 pb-1">
-        <span class="font-bold text-slate-100 uppercase tracking-wider">Diagnostic Log</span>
-        <span id="diagActiveSource" class="px-1.5 py-0.5 rounded bg-slate-800 text-amber-300 text-[10px]">NONE</span>
-      </div>
+          <button
+            id="qualityBtn"
+            type="button"
+            class="py-1.5 px-2 rounded-xl text-[11px] font-medium bg-slate-800/80 hover:bg-slate-700 text-cyan-300 border border-cyan-500/30 transition cursor-pointer"
+          >
+            Quality: Fast
+          </button>
 
-      <div class="flex items-center justify-between">
-        <span class="text-slate-400">isSecureContext:</span>
-        <strong id="diagHttps" class="text-slate-200">--</strong>
-      </div>
-
-      <div class="truncate">
-        <span class="text-slate-400">UA: </span>
-        <span id="diagUA" class="text-slate-300">--</span>
-      </div>
-
-      <div class="grid grid-cols-2 gap-x-3 gap-y-0.5 pt-1 border-t border-slate-800/80">
-        <div>orient: <strong id="cntOrient" class="text-cyan-400">0</strong></div>
-        <div>orientAbs: <strong id="cntOrientAbs" class="text-cyan-400">0</strong></div>
-        <div>motion: <strong id="cntMotion" class="text-cyan-400">0</strong></div>
-        <div>accelAPI: <strong id="cntAccelAPI" class="text-cyan-400">0</strong></div>
-      </div>
-
-      <div class="pt-1 border-t border-slate-800/80 space-y-0.5">
-        <div class="flex justify-between">
-          <span class="text-slate-400">α / β / γ:</span>
-          <span id="diagOrient" class="text-emerald-300">--, --, --</span>
+          <button
+            id="simToggleBtn"
+            type="button"
+            class="py-1.5 px-2 rounded-xl text-[11px] font-medium bg-slate-800/80 hover:bg-slate-700 text-slate-200 border border-slate-700/70 transition cursor-pointer"
+          >
+            Mode: Auto
+          </button>
         </div>
-        <div class="flex justify-between">
-          <span class="text-slate-400">ax / ay / az:</span>
-          <span id="diagAccel" class="text-cyan-300">--, --, --</span>
-        </div>
-      </div>
 
-      <div class="pt-1 border-t border-slate-800/80">
-        <span class="text-slate-400">Error: </span>
-        <span id="diagError" class="text-rose-400 break-words">None</span>
+        <!-- Manual 3-Axis Simulation Sliders -->
+        <div class="space-y-2 pt-1">
+          <div class="flex items-center justify-between text-[11px]">
+            <span class="font-medium text-slate-300">Manual 3-Axis Simulation</span>
+            <button id="zeroSimBtn" type="button" class="text-cyan-400 hover:text-cyan-300 font-mono text-[10px] underline underline-offset-2 cursor-pointer">
+              Zero Sliders
+            </button>
+          </div>
+
+          <div class="grid grid-cols-[54px_1fr_42px] items-center gap-2 text-[10px] font-mono">
+            <span class="text-slate-400">Yaw α</span>
+            <input id="simYaw" type="range" min="-180" max="180" step="0.5" value="0" class="hud-slider w-full" />
+            <span id="simYawVal" class="text-right text-slate-300">0°</span>
+
+            <span class="text-slate-400">Pitch β</span>
+            <input id="simPitch" type="range" min="-85" max="85" step="0.5" value="0" class="hud-slider w-full" />
+            <span id="simPitchVal" class="text-right text-slate-300">0°</span>
+
+            <span class="text-slate-400">Roll γ</span>
+            <input id="simRoll" type="range" min="-85" max="85" step="0.5" value="0" class="hud-slider w-full" />
+            <span id="simRollVal" class="text-right text-slate-300">0°</span>
+          </div>
+        </div>
+
+        <!-- Compact Sensor Diagnostics Toggle -->
+        <div class="pt-1 border-t border-slate-700/40">
+          <button
+            id="diagToggleBtn"
+            type="button"
+            class="w-full flex items-center justify-between py-1 text-[10px] font-mono uppercase tracking-wider text-slate-400 hover:text-slate-200 cursor-pointer"
+          >
+            <span>Sensor Diagnostics</span>
+            <span id="diagActiveTag" class="text-amber-300">NONE</span>
+          </button>
+
+          <div id="diagPanel" class="hidden mt-1.5 p-2.5 rounded-xl bg-slate-950/80 border border-slate-800 font-mono text-[10px] leading-relaxed text-slate-300 space-y-1">
+            <div class="flex justify-between">
+              <span class="text-slate-400">isSecureContext:</span>
+              <span id="diagHttps" class="font-bold">--</span>
+            </div>
+            <div class="grid grid-cols-2 gap-x-2">
+              <div>orient: <strong id="cntOrient" class="text-cyan-400">0</strong></div>
+              <div>orientAbs: <strong id="cntOrientAbs" class="text-cyan-400">0</strong></div>
+              <div>motion: <strong id="cntMotion" class="text-cyan-400">0</strong></div>
+              <div>accelAPI: <strong id="cntAccelAPI" class="text-cyan-400">0</strong></div>
+            </div>
+            <div class="flex justify-between border-t border-slate-800/80 pt-1">
+              <span class="text-slate-400">Error:</span>
+              <span id="diagError" class="text-rose-400 truncate max-w-[72%]">None</span>
+            </div>
+          </div>
+        </div>
       </div>
     </div>
   </section>
 
+  <!-- Inline Message Toast -->
+  <div id="toast" class="fixed top-28 left-1/2 -translate-x-1/2 z-30 pointer-events-none opacity-0 transition-opacity duration-300">
+    <div id="toastText" class="glass-panel rounded-full px-4 py-1.5 text-xs font-medium text-slate-100 shadow-xl"></div>
+  </div>
+
   <script>
     /**
-     * 2D Gimbal Level - Android 13 / Samsung Chrome Multi-Sensor Edition
-     * Listens to:
-     *   1. deviceorientation
-     *   2. deviceorientationabsolute
-     *   3. devicemotion (accelerationIncludingGravity -> Math.atan2(x, y))
-     *   4. Generic Sensor API: new Accelerometer({ frequency: 60 })
+     * 3D Ray-Traced Gimbal
+     * Full-viewport WebGL GLSL Fragment Shader Ray Marcher / Ray Tracer
+     * with multi-sensor Android & iOS 3-axis stabilization.
      */
 
-    // DOM Elements
-    const gimbalSquare = document.getElementById('gimbalSquare');
-    const horizonLine = document.getElementById('horizonLine');
-    const reticle = document.getElementById('reticle');
-    const reticleDot = document.getElementById('reticleDot');
-    const levelLabel = document.getElementById('levelLabel');
-    const angleReadout = document.getElementById('angleReadout');
-    const directionText = document.getElementById('directionText');
-    const offsetText = document.getElementById('offsetText');
-    const headerDot = document.getElementById('headerDot');
-    const statusBadge = document.getElementById('statusBadge');
+    // -------------------------------------------------------------------------
+    // 1. DOM REFERENCES
+    // -------------------------------------------------------------------------
+    const canvas = document.getElementById('glCanvas');
+    const webglError = document.getElementById('webglError');
+    const levelDot = document.getElementById('levelDot');
+    const levelStateText = document.getElementById('levelStateText');
     const statusDot = document.getElementById('statusDot');
     const statusText = document.getElementById('statusText');
-    const sensorBtn = document.getElementById('sensorBtn');
-    const sensorBtnText = document.getElementById('sensorBtnText');
-    const calibrateBtn = document.getElementById('calibrateBtn');
-    const rollSlider = document.getElementById('rollSlider');
-    const resetSimBtn = document.getElementById('resetSimBtn');
-    const messageBox = document.getElementById('messageBox');
-    const accentBorders = document.querySelectorAll('.accent-border');
+    const readoutYaw = document.getElementById('readoutYaw');
+    const readoutPitch = document.getElementById('readoutPitch');
+    const readoutRoll = document.getElementById('readoutRoll');
 
-    // Diagnostics DOM Elements
-    const diagActiveSource = document.getElementById('diagActiveSource');
+    const enableSensorsBtn = document.getElementById('enableSensorsBtn');
+    const calibrateBtn = document.getElementById('calibrateBtn');
+    const drawerToggleBtn = document.getElementById('drawerToggleBtn');
+    const drawerContent = document.getElementById('drawerContent');
+    const drawerChevron = document.getElementById('drawerChevron');
+
+    const resetCamBtn = document.getElementById('resetCamBtn');
+    const qualityBtn = document.getElementById('qualityBtn');
+    const simToggleBtn = document.getElementById('simToggleBtn');
+    const zeroSimBtn = document.getElementById('zeroSimBtn');
+
+    const simYaw = document.getElementById('simYaw');
+    const simPitch = document.getElementById('simPitch');
+    const simRoll = document.getElementById('simRoll');
+    const simYawVal = document.getElementById('simYawVal');
+    const simPitchVal = document.getElementById('simPitchVal');
+    const simRollVal = document.getElementById('simRollVal');
+
+    const diagToggleBtn = document.getElementById('diagToggleBtn');
+    const diagPanel = document.getElementById('diagPanel');
+    const diagActiveTag = document.getElementById('diagActiveTag');
     const diagHttps = document.getElementById('diagHttps');
-    const diagUA = document.getElementById('diagUA');
     const cntOrient = document.getElementById('cntOrient');
     const cntOrientAbs = document.getElementById('cntOrientAbs');
     const cntMotion = document.getElementById('cntMotion');
     const cntAccelAPI = document.getElementById('cntAccelAPI');
-    const diagOrient = document.getElementById('diagOrient');
-    const diagAccel = document.getElementById('diagAccel');
     const diagError = document.getElementById('diagError');
 
-    // State
-    let activeSource = null; // null | 'orientation' | 'orientationAbs' | 'motion' | 'accelAPI'
-    let manualOverride = false;
-    let listenersAttached = false;
-    let accelSensorInstance = null;
+    const toast = document.getElementById('toast');
+    const toastText = document.getElementById('toastText');
+    let toastTimer = null;
 
-    // Event Counters
-    let counts = {
-      orient: 0,
-      orientAbs: 0,
-      motion: 0,
-      accelAPI: 0,
-    };
+    function showToast(msg) {
+      toastText.textContent = msg;
+      toast.classList.remove('opacity-0');
+      toast.classList.add('opacity-100');
+      if (toastTimer) clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        toast.classList.remove('opacity-100');
+        toast.classList.add('opacity-0');
+      }, 2200);
+    }
 
-    // Raw Telemetry
-    let lastAlpha = null, lastBeta = null, lastGamma = null;
-    let lastAx = null, lastAy = null, lastAz = null;
-    let lastError = 'None';
+    // -------------------------------------------------------------------------
+    // 2. WEBGL SETUP & GLSL RAY-TRACING SHADERS
+    // -------------------------------------------------------------------------
+    const gl = canvas.getContext('webgl', { antialias: false, powerPreference: 'high-performance' })
+            || canvas.getContext('experimental-webgl');
 
-    // Gimbal Math State
-    let rawAngle = 0;
-    let zeroOffset = 0;
-    let smoothedAngle = 0;
-    const SMOOTHING = 0.22;
-    const LEVEL_THRESHOLD = 1.5;
+    if (!gl) {
+      webglError.classList.remove('hidden');
+      throw new Error('WebGL not supported');
+    }
 
-    /**
-     * Shows a subtle message banner (never uses alert()).
-     */
-    function showMessage(text, isError = false) {
-      messageBox.textContent = text;
-      messageBox.classList.remove('hidden', 'text-rose-300', 'border-rose-500/40', 'bg-rose-950/40', 'text-slate-300', 'border-slate-700', 'bg-slate-800/80');
-      if (isError) {
-        messageBox.classList.add('text-rose-300', 'border-rose-500/40', 'bg-rose-950/40');
-      } else {
-        messageBox.classList.add('text-slate-300', 'border-slate-700', 'bg-slate-800/80');
+    const vertexShaderSource = `
+      attribute vec2 aPos;
+      void main() {
+        gl_Position = vec4(aPos, 0.0, 1.0);
+      }
+    `;
+
+    const fragmentShaderSource = `
+      precision highp float;
+
+      uniform vec2 uResolution;
+      uniform float uTime;
+      uniform vec3 uGimbalAngles;   // x: pitch (beta), y: yaw (alpha), z: roll (gamma) in radians
+      uniform vec2 uCamOrbit;       // x: azimuth, y: elevation in radians
+      uniform float uCamDist;
+      uniform float uIsLevel;       // 1.0 if level within +-2 deg on pitch & roll, 0.0 otherwise
+      uniform int uHighQuality;     // 0: Fast (mobile default), 1: High
+
+      // Rotation matrices
+      mat2 rot2(float a) {
+        float c = cos(a), s = sin(a);
+        return mat2(c, -s, s, c);
+      }
+
+      // SDF Primitives
+      float sdTorus(vec3 p, vec2 t) {
+        vec2 q = vec2(length(p.xz) - t.x, p.y);
+        return length(q) - t.y;
+      }
+
+      float sdRoundBox(vec3 p, vec3 b, float r) {
+        vec3 q = abs(p) - b;
+        return length(max(q, 0.0)) + min(max(q.x, max(q.y, q.z)), 0.0) - r;
+      }
+
+      float sdCylinder(vec3 p, float h, float r) {
+        vec2 d = abs(vec2(length(p.xz), p.y)) - vec2(r, h);
+        return min(max(d.x, d.y), 0.0) + length(max(d, 0.0));
+      }
+
+      // Material IDs:
+      // 1.0 = Studio Grid Floor
+      // 2.0 = Outer Yaw Ring (Brushed Gunmetal Titanium)
+      // 3.0 = Middle Pitch Ring (Anodized Slate-Blue Metal)
+      // 4.0 = Inner Roll Ring (Machined Chrome / Silver)
+      // 5.0 = Level Core Cube Body (Dark Satin Obsidian)
+      // 6.0 = Level Core Glowing Edges (Emerald / Cyan-Amber)
+      // 7.0 = Pivot Pins (Polished Brass / Steel Accent)
+
+      vec2 opU(vec2 a, vec2 b) {
+        return a.x < b.x ? a : b;
+      }
+
+      // Scene SDF
+      vec2 map(vec3 p) {
+        vec2 res = vec2(p.y + 2.05, 1.0); // Studio reflective floor
+
+        // Center of the gimbal assembly
+        vec3 q = p - vec3(0.0, 0.0, 0.0);
+
+        // ------------------------------------------------------------------
+        // 1. OUTER YAW RING (Rotates around Y-axis)
+        // ------------------------------------------------------------------
+        vec3 pYaw = q;
+        pYaw.xz = rot2(-uGimbalAngles.y) * pYaw.xz;
+
+        // Torus oriented vertically in the XY plane so yaw turns it smoothly
+        vec3 rYaw = vec3(pYaw.x, pYaw.z, pYaw.y);
+        float dYaw = sdTorus(rYaw, vec2(1.48, 0.095));
+        // Machined notches / bevel ring
+        float dYawTrim = sdTorus(rYaw, vec2(1.56, 0.028));
+        dYaw = min(dYaw, dYawTrim);
+        res = opU(res, vec2(dYaw, 2.0));
+
+        // Base support mount pivots along X-axis connecting Outer to Middle
+        vec3 pPinX = pYaw;
+        pPinX.x = abs(pPinX.x) - 1.32;
+        pPinX.xy = rot2(1.5707963) * pPinX.xy;
+        float dPinX = sdCylinder(pPinX, 0.16, 0.055);
+        res = opU(res, vec2(dPinX, 7.0));
+
+        // ------------------------------------------------------------------
+        // 2. MIDDLE PITCH RING (Nested in Yaw, rotates around X-axis)
+        // ------------------------------------------------------------------
+        vec3 pPitch = pYaw;
+        pPitch.yz = rot2(-uGimbalAngles.x) * pPitch.yz;
+
+        vec3 rPitch = vec3(pPitch.x, pPitch.z, pPitch.y);
+        float dPitch = sdTorus(rPitch, vec2(1.14, 0.082));
+        float dPitchBevel = sdTorus(rPitch, vec2(1.06, 0.024));
+        dPitch = min(dPitch, dPitchBevel);
+        res = opU(res, vec2(dPitch, 3.0));
+
+        // Pivot pins along Z-axis connecting Middle to Inner
+        vec3 pPinZ = pPitch;
+        pPinZ.z = abs(pPinZ.z) - 0.99;
+        pPinZ.yz = rot2(1.5707963) * pPinZ.yz;
+        float dPinZ = sdCylinder(pPinZ, 0.15, 0.048);
+        res = opU(res, vec2(dPinZ, 7.0));
+
+        // ------------------------------------------------------------------
+        // 3. INNER ROLL RING (Nested in Pitch, rotates around Z-axis)
+        // ------------------------------------------------------------------
+        vec3 pRoll = pPitch;
+        pRoll.xy = rot2(-uGimbalAngles.z) * pRoll.xy;
+
+        float dRoll = sdTorus(pRoll, vec2(0.84, 0.068));
+        res = opU(res, vec2(dRoll, 4.0));
+
+        // Small cradle pins connecting Inner ring to Core Cube
+        vec3 pPinC = pRoll;
+        pPinC.x = abs(pPinC.x) - 0.62;
+        pPinC.xy = rot2(1.5707963) * pPinC.xy;
+        float dPinC = sdCylinder(pPinC, 0.21, 0.036);
+        res = opU(res, vec2(dPinC, 7.0));
+
+        // ------------------------------------------------------------------
+        // 4. CENTER STABILIZED 3D CUBE / LEVEL CORE
+        // The cube is counter-rotated so it stays horizontally level in world space
+        // while the surrounding gimbal rings visibly articulate!
+        // ------------------------------------------------------------------
+        vec3 pCube = q;
+        float cubeSize = 0.34;
+        float dCubeBody = sdRoundBox(pCube, vec3(cubeSize), 0.055);
+        res = opU(res, vec2(dCubeBody, 5.0));
+
+        // Glowing edge frame around the cube
+        vec3 ap = abs(pCube);
+        float edgeMaskX = max(ap.y, ap.z);
+        float edgeMaskY = max(ap.x, ap.z);
+        float edgeMaskZ = max(ap.x, ap.y);
+        float dEdges = max(
+          sdRoundBox(pCube, vec3(cubeSize + 0.012), 0.045),
+          -(min(min(edgeMaskX, edgeMaskY), edgeMaskZ) - (cubeSize - 0.048))
+        );
+        // Thin glowing perimeter strips
+        float dGlow = sdRoundBox(pCube, vec3(cubeSize + 0.01), 0.042);
+        float cutX = sdRoundBox(pCube, vec3(cubeSize + 0.05, cubeSize - 0.055, cubeSize - 0.055), 0.01);
+        float cutY = sdRoundBox(pCube, vec3(cubeSize - 0.055, cubeSize + 0.05, cubeSize - 0.055), 0.01);
+        float cutZ = sdRoundBox(pCube, vec3(cubeSize - 0.055, cubeSize - 0.055, cubeSize + 0.05), 0.01);
+        dGlow = max(dGlow, -min(min(cutX, cutY), cutZ));
+        res = opU(res, vec2(dGlow, 6.0));
+
+        return res;
+      }
+
+      // Fast tetrahedron normal calculation
+      vec3 calcNormal(vec3 p) {
+        vec2 e = vec2(0.0018, -0.0018);
+        return normalize(
+          e.xyy * map(p + e.xyy).x +
+          e.yyx * map(p + e.yyx).x +
+          e.yxy * map(p + e.yxy).x +
+          e.xxx * map(p + e.xxx).x
+        );
+      }
+
+      // Ray marching
+      vec2 rayMarch(vec3 ro, vec3 rd, float maxDist, int maxSteps) {
+        float t = 0.015;
+        float mat = -1.0;
+        for (int i = 0; i < 96; i++) {
+          if (i >= maxSteps) break;
+          vec2 h = map(ro + rd * t);
+          if (h.x < 0.0018 * (1.0 + t * 0.25)) {
+            mat = h.y;
+            break;
+          }
+          t += h.x;
+          if (t > maxDist) break;
+        }
+        return vec2(t, mat);
+      }
+
+      // Soft ray-marched shadows
+      float calcSoftShadow(vec3 ro, vec3 rd, float mint, float maxt, float k) {
+        float res = 1.0;
+        float t = mint;
+        int steps = uHighQuality == 1 ? 28 : 16;
+        for (int i = 0; i < 28; i++) {
+          if (i >= steps) break;
+          float h = map(ro + rd * t).x;
+          if (h < 0.001) return 0.0;
+          res = min(res, k * h / t);
+          t += clamp(h, 0.04, 0.35);
+          if (t > maxt) break;
+        }
+        return clamp(res, 0.0, 1.0);
+      }
+
+      // Procedural studio gradient skybox for reflections & background
+      vec3 studioEnv(vec3 rd) {
+        float h = clamp(rd.y * 0.5 + 0.5, 0.0, 1.0);
+        vec3 bottom = vec3(0.02, 0.03, 0.06);
+        vec3 horizon = vec3(0.07, 0.11, 0.19);
+        vec3 zenith = vec3(0.015, 0.025, 0.055);
+        vec3 col = mix(bottom, horizon, smoothstep(0.0, 0.52, h));
+        col = mix(col, zenith, smoothstep(0.48, 1.0, h));
+
+        // Soft studio overhead softbox reflections
+        vec3 keyDir = normalize(vec3(0.65, 0.72, 0.45));
+        float keyGlow = pow(max(dot(rd, keyDir), 0.0), 18.0);
+        col += vec3(1.0, 0.90, 0.76) * keyGlow * 0.85;
+
+        vec3 rimDir = normalize(vec3(-0.78, 0.38, -0.52));
+        float rimGlow = pow(max(dot(rd, rimDir), 0.0), 12.0);
+        col += vec3(0.18, 0.78, 1.0) * rimGlow * 0.65;
+
+        // Subtle overhead strip light
+        float strip = smoothstep(0.92, 0.995, rd.y) * smoothstep(0.35, 0.0, abs(rd.x));
+        col += vec3(0.85, 0.93, 1.0) * strip * 0.65;
+
+        return col;
+      }
+
+      // Material shading helper (Phong/PBR hybrid + emission)
+      void getMaterial(float id, vec3 p, out vec3 albedo, out float metalness, out float roughness, out vec3 emissive) {
+        emissive = vec3(0.0);
+        if (id < 1.5) {
+          // Dark reflective studio grid floor
+          vec2 g = abs(fract(p.xz * 1.25 - 0.5) - 0.5) / 0.025;
+          float line = 1.0 - min(min(g.x, g.y), 1.0);
+          float major = 1.0 - smoothstep(0.0, 0.03, min(abs(fract(p.x * 0.25) - 0.5), abs(fract(p.z * 0.25) - 0.5)));
+          float fade = exp(-0.08 * dot(p.xz, p.xz));
+          vec3 gridCol = mix(vec3(0.08, 0.14, 0.24), vec3(0.15, 0.55, 0.75), major * 0.5);
+          albedo = mix(vec3(0.03, 0.04, 0.065), gridCol, (line * 0.45 + major * 0.15) * fade);
+          metalness = 0.65;
+          roughness = 0.26;
+        } else if (id < 2.5) {
+          // Outer Yaw Ring: Brushed Gunmetal Titanium
+          float brush = sin(p.y * 85.0 + p.x * 30.0) * 0.02;
+          albedo = vec3(0.20, 0.22, 0.26) + brush;
+          metalness = 0.92;
+          roughness = 0.30;
+        } else if (id < 3.5) {
+          // Middle Pitch Ring: Anodized Slate/Blue Metal
+          albedo = vec3(0.16, 0.31, 0.48);
+          metalness = 0.88;
+          roughness = 0.24;
+        } else if (id < 4.5) {
+          // Inner Roll Ring: Machined Chrome / Silver
+          albedo = vec3(0.78, 0.82, 0.88);
+          metalness = 0.98;
+          roughness = 0.12;
+        } else if (id < 5.5) {
+          // Center Level Cube Body: Satin Dark Obsidian
+          albedo = vec3(0.06, 0.075, 0.10);
+          metalness = 0.45;
+          roughness = 0.22;
+        } else if (id < 6.5) {
+          // Glowing Level Core Edges
+          vec3 levelCol = vec3(0.10, 0.95, 0.56);   // Emerald green when level
+          vec3 tiltCol  = vec3(0.15, 0.82, 1.00);   // Electric cyan when tilted
+          vec3 pulse = mix(tiltCol, levelCol, uIsLevel);
+          float shimmer = 0.9 + 0.1 * sin(uTime * 3.5);
+          albedo = pulse;
+          metalness = 0.2;
+          roughness = 0.1;
+          emissive = pulse * (1.85 + uIsLevel * 0.55) * shimmer;
+        } else {
+          // Pivot Pins: Polished Warm Steel / Brass
+          albedo = vec3(0.68, 0.62, 0.52);
+          metalness = 0.95;
+          roughness = 0.18;
+        }
+      }
+
+      // Direct lighting calculation
+      vec3 shade(vec3 p, vec3 n, vec3 v, float mat, bool doShadow) {
+        vec3 albedo, emissive;
+        float metalness, roughness;
+        getMaterial(mat, p, albedo, metalness, roughness, emissive);
+
+        vec3 keyDir = normalize(vec3(0.65, 0.72, 0.45));
+        vec3 rimDir = normalize(vec3(-0.78, 0.38, -0.52));
+
+        vec3 keyColor = vec3(1.0, 0.93, 0.82) * 1.45;
+        vec3 rimColor = vec3(0.22, 0.78, 1.0) * 0.95;
+
+        float diffKey = max(dot(n, keyDir), 0.0);
+        float diffRim = max(dot(n, rimDir), 0.0);
+
+        float shadow = 1.0;
+        if (doShadow && diffKey > 0.01) {
+          shadow = calcSoftShadow(p + n * 0.012, keyDir, 0.03, 7.0, 10.0);
+        }
+
+        // Specular (Blinn-Phong scaled by roughness)
+        float specPow = mix(140.0, 18.0, roughness);
+        vec3 hKey = normalize(keyDir + v);
+        vec3 hRim = normalize(rimDir + v);
+        float specKey = pow(max(dot(n, hKey), 0.0), specPow) * (1.0 - roughness * 0.6);
+        float specRim = pow(max(dot(n, hRim), 0.0), specPow * 0.6) * (1.0 - roughness * 0.5);
+
+        // Ambient glow from the stabilized level core illuminating nearby chrome rings
+        vec3 coreColor = mix(vec3(0.15, 0.82, 1.0), vec3(0.10, 0.95, 0.56), uIsLevel);
+        float coreDist = max(length(p), 0.35);
+        float coreFalloff = 0.28 / (coreDist * coreDist);
+        vec3 coreLight = coreColor * coreFalloff * (mat == 6.0 ? 0.0 : 1.0);
+
+        vec3 diffuse = albedo * (1.0 - metalness * 0.75) * (diffKey * keyColor * shadow + diffRim * rimColor * 0.45 + 0.08);
+        vec3 specTint = mix(vec3(1.0), albedo, metalness);
+        vec3 specular = specTint * (specKey * keyColor * shadow + specRim * rimColor * 0.65);
+
+        return diffuse + specular + coreLight * (albedo + 0.15) + emissive;
+      }
+
+      void main() {
+        vec2 uv = (gl_FragCoord.xy - 0.5 * uResolution.xy) / min(uResolution.x, uResolution.y);
+
+        // Orbit Camera Position
+        vec3 ro = vec3(
+          uCamDist * cos(uCamOrbit.y) * sin(uCamOrbit.x),
+          uCamDist * sin(uCamOrbit.y) + 0.15,
+          uCamDist * cos(uCamOrbit.y) * cos(uCamOrbit.x)
+        );
+        vec3 target = vec3(0.0, -0.05, 0.0);
+        vec3 fwd = normalize(target - ro);
+        vec3 right = normalize(cross(vec3(0.0, 1.0, 0.0), fwd));
+        vec3 up = cross(fwd, right);
+        vec3 rd = normalize(fwd * 1.55 + right * uv.x + up * uv.y);
+
+        int primarySteps = uHighQuality == 1 ? 88 : 56;
+        int reflSteps = uHighQuality == 1 ? 48 : 28;
+
+        // Primary Ray
+        vec2 hit = rayMarch(ro, rd, 22.0, primarySteps);
+        vec3 col = studioEnv(rd);
+
+        if (hit.y > 0.0) {
+          vec3 p = ro + rd * hit.x;
+          vec3 n = calcNormal(p);
+          vec3 v = -rd;
+
+          vec3 baseCol = shade(p, n, v, hit.y, true);
+
+          vec3 albedo, emissive;
+          float metalness, roughness;
+          getMaterial(hit.y, p, albedo, metalness, roughness, emissive);
+
+          // Fresnel reflection term
+          float fresnel = pow(1.0 - max(dot(n, v), 0.0), 4.0);
+          float reflStrength = mix(0.06, 0.72, fresnel) * mix(0.5, 1.0, metalness) * (1.0 - roughness * 0.65);
+
+          // Secondary Reflection Bounce
+          vec3 reflCol = studioEnv(reflect(rd, n));
+          if (reflStrength > 0.08 && hit.y != 6.0) {
+            vec3 rOrigin = p + n * 0.015;
+            vec3 rDir = reflect(rd, n);
+            vec2 rHit = rayMarch(rOrigin, rDir, 12.0, reflSteps);
+            if (rHit.y > 0.0) {
+              vec3 rp = rOrigin + rDir * rHit.x;
+              vec3 rn = calcNormal(rp);
+              reflCol = shade(rp, rn, -rDir, rHit.y, false);
+            }
+          }
+
+          vec3 reflTint = mix(vec3(1.0), albedo, metalness * 0.65);
+          col = mix(baseCol, reflCol * reflTint, clamp(reflStrength, 0.0, 0.78));
+
+          // Distance fog blending seamlessly into studio backdrop
+          float fog = 1.0 - exp(-0.018 * hit.x * hit.x);
+          col = mix(col, studioEnv(rd), fog);
+        }
+
+        // ACES-inspired tone mapping & gamma correction
+        col = col / (col + vec3(1.0));
+        col = pow(max(col, 0.0), vec3(0.4545));
+
+        // Subtle vignette
+        float vig = 1.0 - 0.35 * dot(uv, uv);
+        col *= clamp(vig, 0.5, 1.0);
+
+        gl_FragColor = vec4(col, 1.0);
+      }
+    `;
+
+    function compileShader(type, source) {
+      const shader = gl.createShader(type);
+      gl.shaderSource(shader, source);
+      gl.compileShader(shader);
+      if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
+        console.error('Shader compile error:', gl.getShaderInfoLog(shader));
+        gl.deleteShader(shader);
+        return null;
+      }
+      return shader;
+    }
+
+    const vs = compileShader(gl.VERTEX_SHADER, vertexShaderSource);
+    const fs = compileShader(gl.FRAGMENT_SHADER, fragmentShaderSource);
+    const program = gl.createProgram();
+    gl.attachShader(program, vs);
+    gl.attachShader(program, fs);
+    gl.linkProgram(program);
+
+    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+      console.error('Program link error:', gl.getProgramInfoLog(program));
+    }
+    gl.useProgram(program);
+
+    // Full-screen quad
+    const quadBuf = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, quadBuf);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+    const aPos = gl.getAttribLocation(program, 'aPos');
+    gl.enableVertexAttribArray(aPos);
+    gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
+
+    // Uniform locations
+    const uResolution = gl.getUniformLocation(program, 'uResolution');
+    const uTime = gl.getUniformLocation(program, 'uTime');
+    const uGimbalAngles = gl.getUniformLocation(program, 'uGimbalAngles');
+    const uCamOrbit = gl.getUniformLocation(program, 'uCamOrbit');
+    const uCamDist = gl.getUniformLocation(program, 'uCamDist');
+    const uIsLevel = gl.getUniformLocation(program, 'uIsLevel');
+    const uHighQuality = gl.getUniformLocation(program, 'uHighQuality');
+
+    // -------------------------------------------------------------------------
+    // 3. QUALITY & RESPONSIVE CANVAS RESIZING
+    // -------------------------------------------------------------------------
+    let highQuality = false; // Fast mode default for smooth mobile GPU fps
+
+    function resizeCanvas() {
+      const dpr = window.devicePixelRatio || 1;
+      const cap = highQuality ? Math.min(dpr, 1.5) : Math.min(dpr, 0.85);
+      const w = Math.max(1, Math.floor(window.innerWidth * cap));
+      const h = Math.max(1, Math.floor(window.innerHeight * cap));
+      if (canvas.width !== w || canvas.height !== h) {
+        canvas.width = w;
+        canvas.height = h;
+        gl.viewport(0, 0, w, h);
       }
     }
 
-    function hideMessage() {
-      messageBox.classList.add('hidden');
+    window.addEventListener('resize', resizeCanvas);
+    resizeCanvas();
+
+    // -------------------------------------------------------------------------
+    // 4. ORBIT CAMERA INTERACTION (Touch & Mouse)
+    // -------------------------------------------------------------------------
+    let camAzimuth = 0.48;
+    let camElevation = 0.34;
+    let targetAzimuth = 0.48;
+    let targetElevation = 0.34;
+    let camDist = 4.55;
+    let isDragging = false;
+    let lastX = 0, lastY = 0;
+
+    function startDrag(x, y) {
+      isDragging = true;
+      lastX = x;
+      lastY = y;
     }
 
-    /**
-     * Records an error message into the always-visible Diagnostic Log.
-     */
+    function moveDrag(x, y) {
+      if (!isDragging) return;
+      const dx = x - lastX;
+      const dy = y - lastY;
+      lastX = x;
+      lastY = y;
+      targetAzimuth -= dx * 0.0075;
+      targetElevation = Math.max(-0.22, Math.min(1.25, targetElevation + dy * 0.0075));
+    }
+
+    function endDrag() {
+      isDragging = false;
+    }
+
+    canvas.addEventListener('mousedown', (e) => startDrag(e.clientX, e.clientY));
+    window.addEventListener('mousemove', (e) => moveDrag(e.clientX, e.clientY));
+    window.addEventListener('mouseup', endDrag);
+
+    canvas.addEventListener('touchstart', (e) => {
+      if (e.touches.length === 1) {
+        startDrag(e.touches[0].clientX, e.touches[0].clientY);
+      }
+    }, { passive: true });
+    window.addEventListener('touchmove', (e) => {
+      if (isDragging && e.touches.length === 1) {
+        moveDrag(e.touches[0].clientX, e.touches[0].clientY);
+      }
+    }, { passive: true });
+    window.addEventListener('touchend', endDrag);
+
+    resetCamBtn.addEventListener('click', () => {
+      targetAzimuth = 0.48;
+      targetElevation = 0.34;
+      showToast('Camera reset');
+    });
+
+    // -------------------------------------------------------------------------
+    // 5. MULTI-SENSOR 3-AXIS STABILIZATION STACK
+    // -------------------------------------------------------------------------
+    let activeSource = null; // null | 'orientation' | 'orientationAbs' | 'motion' | 'accelAPI'
+    let forceManualSim = false;
+    let listenersAttached = false;
+    let accelSensorInstance = null;
+
+    const counts = { orient: 0, orientAbs: 0, motion: 0, accelAPI: 0 };
+    let lastError = 'None';
+
+    // Raw sensor angles (degrees)
+    let rawYaw = 0, rawPitch = 0, rawRoll = 0;
+    // Calibration zero offsets (degrees)
+    let zeroYaw = 0, zeroPitch = 0, zeroRoll = 0;
+    // Smoothed angles (degrees)
+    let smoothYaw = 0, smoothPitch = 0, smoothRoll = 0;
+
+    const DEG_TO_RAD = Math.PI / 180;
+    const LEVEL_TOLERANCE = 2.0;
+    const SMOOTHING = 0.18;
+
     function recordError(err) {
-      const msg = err && err.name ? `${err.name}: ${err.message || ''}` : String(err);
-      lastError = msg;
-      diagError.textContent = msg;
+      lastError = err && err.name ? `${err.name}: ${err.message || ''}` : String(err);
+      diagError.textContent = lastError;
     }
 
-    /**
-     * Gets current screen orientation angle in degrees.
-     */
+    // Wrap-aware angle interpolation (prevents 359 -> 0 jump)
+    function lerpAngleDeg(current, target, alpha) {
+      let diff = ((target - current + 540) % 360) - 180;
+      return current + diff * alpha;
+    }
+
     function getScreenAngle() {
       if (window.screen && window.screen.orientation && typeof window.screen.orientation.angle === 'number') {
         return window.screen.orientation.angle;
@@ -377,179 +892,112 @@ html
       return typeof window.orientation === 'number' ? window.orientation : 0;
     }
 
-    /**
-     * Computes roll angle (-90° to 90°) from deviceorientation beta/gamma.
-     */
-    function rollFromOrientation(beta, gamma) {
-      const screenAngle = getScreenAngle();
-      let roll = typeof gamma === 'number' ? gamma : 0;
-      const b = typeof beta === 'number' ? beta : 0;
-
-      if (screenAngle === 90) roll = -b;
-      else if (screenAngle === -90 || screenAngle === 270) roll = b;
-      else if (screenAngle === 180) roll = -roll;
-
-      return Math.max(-90, Math.min(90, roll));
-    }
-
-    /**
-     * Computes roll angle (-90° to 90°) from gravity vector (x, y) via Math.atan2.
-     */
-    function rollFromGravity(x, y) {
-      const rollRad = Math.atan2(x, y);
-      let rollDeg = -(rollRad * 180) / Math.PI;
-      const screenAngle = getScreenAngle();
-
-      if (screenAngle === 90) rollDeg += 90;
-      else if (screenAngle === -90 || screenAngle === 270) rollDeg -= 90;
-      else if (screenAngle === 180) rollDeg += 180;
-
-      while (rollDeg > 180) rollDeg -= 360;
-      while (rollDeg < -180) rollDeg += 360;
-
-      return Math.max(-90, Math.min(90, rollDeg));
-    }
-
-    /**
-     * Updates status badge UI based on active sensor source.
-     */
     function updateStatusUI() {
-      if (manualOverride) {
+      if (forceManualSim) {
         statusDot.className = 'w-2 h-2 rounded-full bg-amber-400';
-        statusText.textContent = 'Manual Slider';
-        statusBadge.className = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium bg-slate-800/90 border border-slate-700 text-slate-300';
-        diagActiveSource.textContent = 'MANUAL';
-        diagActiveSource.className = 'px-1.5 py-0.5 rounded bg-slate-800 text-amber-300 text-[10px]';
+        statusText.textContent = 'Sim Mode';
+        diagActiveTag.textContent = 'MANUAL SIM';
+        diagActiveTag.className = 'text-amber-300';
+        simToggleBtn.textContent = 'Mode: Sim';
         return;
       }
 
+      simToggleBtn.textContent = 'Mode: Auto';
       if (activeSource) {
         const labels = {
-          orientation: 'Live: orient',
-          orientationAbs: 'Live: orientAbs',
-          motion: 'Live: motion',
-          accelAPI: 'Live: accelAPI',
+          orientation: 'Live: Orientation',
+          orientationAbs: 'Live: OrientAbs',
+          motion: 'Live: Motion',
+          accelAPI: 'Live: Accelerometer',
         };
         statusDot.className = 'w-2 h-2 rounded-full bg-emerald-400';
-        statusText.textContent = labels[activeSource] || 'Live Sensor';
-        statusBadge.className = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium bg-emerald-950/50 border border-emerald-500/40 text-emerald-300';
-        diagActiveSource.textContent = activeSource.toUpperCase();
-        diagActiveSource.className = 'px-1.5 py-0.5 rounded bg-emerald-950/70 border border-emerald-500/40 text-emerald-300 text-[10px]';
-        sensorBtnText.textContent = 'Sensors Live';
+        statusText.textContent = labels[activeSource] || 'Live';
+        diagActiveTag.textContent = activeSource.toUpperCase();
+        diagActiveTag.className = 'text-emerald-400';
       } else {
         statusDot.className = 'w-2 h-2 rounded-full bg-amber-400 animate-pulse';
-        statusText.textContent = 'Waiting for Sensor';
-        statusBadge.className = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium bg-slate-800/90 border border-slate-700 text-slate-300';
-        diagActiveSource.textContent = 'NONE';
-        diagActiveSource.className = 'px-1.5 py-0.5 rounded bg-slate-800 text-amber-300 text-[10px]';
-        sensorBtnText.textContent = 'Retry Sensors';
+        statusText.textContent = 'Waiting...';
+        diagActiveTag.textContent = 'NONE';
+        diagActiveTag.className = 'text-amber-300';
       }
     }
 
-    /**
-     * Source 1: deviceorientation
-     */
-    function handleOrientation(event) {
-      const hasNum = typeof event.alpha === 'number' || typeof event.beta === 'number' || typeof event.gamma === 'number';
-      if (!hasNum) return;
+    function applyOrientationEvent(event, sourceKey) {
+      const hasAlpha = typeof event.alpha === 'number';
+      const hasBeta = typeof event.beta === 'number';
+      const hasGamma = typeof event.gamma === 'number';
+      if (!hasAlpha && !hasBeta && !hasGamma) return;
 
-      counts.orient++;
-      lastAlpha = typeof event.alpha === 'number' ? event.alpha : null;
-      lastBeta = typeof event.beta === 'number' ? event.beta : null;
-      lastGamma = typeof event.gamma === 'number' ? event.gamma : null;
+      counts[sourceKey === 'orientation' ? 'orient' : 'orientAbs']++;
 
-      if (!activeSource) activeSource = 'orientation';
-      if (activeSource === 'orientation' && !manualOverride) {
-        rawAngle = rollFromOrientation(lastBeta, lastGamma);
-      }
-      updateStatusUI();
-    }
+      if (!activeSource) activeSource = sourceKey;
+      if (activeSource === sourceKey && !forceManualSim) {
+        const screenAngle = getScreenAngle();
+        let beta = hasBeta ? event.beta : 0;
+        let gamma = hasGamma ? event.gamma : 0;
+        let alpha = hasAlpha ? event.alpha : 0;
 
-    /**
-     * Source 2: deviceorientationabsolute
-     */
-    function handleOrientationAbsolute(event) {
-      const hasNum = typeof event.alpha === 'number' || typeof event.beta === 'number' || typeof event.gamma === 'number';
-      if (!hasNum) return;
+        if (screenAngle === 90) {
+          const tmp = beta; beta = -gamma; gamma = tmp;
+        } else if (screenAngle === -90 || screenAngle === 270) {
+          const tmp = beta; beta = gamma; gamma = -tmp;
+        }
 
-      counts.orientAbs++;
-      lastAlpha = typeof event.alpha === 'number' ? event.alpha : null;
-      lastBeta = typeof event.beta === 'number' ? event.beta : null;
-      lastGamma = typeof event.gamma === 'number' ? event.gamma : null;
-
-      if (!activeSource) activeSource = 'orientationAbs';
-      if (activeSource === 'orientationAbs' && !manualOverride) {
-        rawAngle = rollFromOrientation(lastBeta, lastGamma);
+        rawYaw = alpha;
+        rawPitch = Math.max(-85, Math.min(85, beta));
+        rawRoll = Math.max(-85, Math.min(85, gamma));
       }
       updateStatusUI();
     }
 
-    /**
-     * Source 3: devicemotion (accelerationIncludingGravity)
-     */
-    function handleMotion(event) {
-      const acc = event.accelerationIncludingGravity;
+    function handleOrientation(e) { applyOrientationEvent(e, 'orientation'); }
+    function handleOrientationAbsolute(e) { applyOrientationEvent(e, 'orientationAbs'); }
+
+    function applyGravity(ax, ay, az, sourceKey) {
+      const rollRad = Math.atan2(ax, Math.sqrt(ay * ay + az * az));
+      const pitchRad = Math.atan2(ay, Math.sqrt(ax * ax + az * az));
+      rawRoll = Math.max(-85, Math.min(85, -(rollRad * 180) / Math.PI));
+      rawPitch = Math.max(-85, Math.min(85, (pitchRad * 180) / Math.PI));
+    }
+
+    function handleMotion(e) {
+      const acc = e.accelerationIncludingGravity;
       if (!acc || typeof acc.x !== 'number' || typeof acc.y !== 'number') return;
-
       counts.motion++;
-      lastAx = acc.x;
-      lastAy = acc.y;
-      lastAz = typeof acc.z === 'number' ? acc.z : null;
 
       if (!activeSource) activeSource = 'motion';
-      if (activeSource === 'motion' && !manualOverride) {
-        rawAngle = rollFromGravity(lastAx, lastAy);
+      if (activeSource === 'motion' && !forceManualSim) {
+        applyGravity(acc.x, acc.y, typeof acc.z === 'number' ? acc.z : 0, 'motion');
       }
       updateStatusUI();
     }
 
-    /**
-     * Source 4: Modern Generic Sensor API - new Accelerometer({ frequency: 60 })
-     */
     function startGenericAccelerometer() {
-      if (typeof window.Accelerometer === 'undefined') {
-        if (lastError === 'None') {
-          recordError('Accelerometer API not supported in this browser.');
-        }
-        return;
-      }
-
+      if (typeof window.Accelerometer === 'undefined') return;
       try {
         if (accelSensorInstance) {
           try { accelSensorInstance.stop(); } catch (_) {}
         }
-
         const sensor = new Accelerometer({ frequency: 60 });
         accelSensorInstance = sensor;
-
         sensor.addEventListener('reading', () => {
           if (typeof sensor.x !== 'number' || typeof sensor.y !== 'number') return;
-
           counts.accelAPI++;
-          lastAx = sensor.x;
-          lastAy = sensor.y;
-          lastAz = typeof sensor.z === 'number' ? sensor.z : null;
-
           if (!activeSource) activeSource = 'accelAPI';
-          if (activeSource === 'accelAPI' && !manualOverride) {
-            rawAngle = rollFromGravity(lastAx, lastAy);
+          if (activeSource === 'accelAPI' && !forceManualSim) {
+            applyGravity(sensor.x, sensor.y, typeof sensor.z === 'number' ? sensor.z : 0, 'accelAPI');
           }
           updateStatusUI();
         });
-
         sensor.addEventListener('error', (event) => {
-          recordError(event.error || 'Accelerometer error event fired');
+          recordError(event.error || 'Accelerometer error');
         });
-
         sensor.start();
       } catch (err) {
         recordError(err);
       }
     }
 
-    /**
-     * Attaches all legacy event listeners once.
-     */
     function attachLegacyListeners() {
       if (listenersAttached) return;
       try {
@@ -562,28 +1010,22 @@ html
       }
     }
 
-    /**
-     * Full sensor startup (handles iOS 13+ permission prompts and Android/Generic Sensor API).
-     */
     async function enableAllSensors() {
-      hideMessage();
-      manualOverride = false;
+      forceManualSim = false;
       activeSource = null;
 
       if (!window.isSecureContext) {
-        recordError('SecurityError: Page is not in a secure HTTPS context.');
-        showMessage('HTTPS required for sensors on Android Chrome.', true);
+        recordError('SecurityError: HTTPS required for sensors');
       }
 
       try {
-        // iOS 13+ explicit permissions if present
         if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
           const res = await DeviceOrientationEvent.requestPermission();
-          if (res !== 'granted') recordError('NotAllowedError: Orientation permission denied');
+          if (res !== 'granted') recordError('Orientation permission denied');
         }
         if (typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function') {
           const res = await DeviceMotionEvent.requestPermission();
-          if (res !== 'granted') recordError('NotAllowedError: Motion permission denied');
+          if (res !== 'granted') recordError('Motion permission denied');
         }
       } catch (err) {
         recordError(err);
@@ -592,111 +1034,137 @@ html
       attachLegacyListeners();
       startGenericAccelerometer();
       updateStatusUI();
+      showToast('Sensors enabled');
     }
 
-    /**
-     * Applies emerald green theme when level (±1.5°), cyan otherwise.
-     */
-    function applyLevelTheme(isLevel) {
-      if (isLevel) {
-        gimbalSquare.style.borderColor = '#34d399';
-        gimbalSquare.style.boxShadow = '0 0 34px rgba(52, 211, 153, 0.32)';
-        horizonLine.style.backgroundColor = '#34d399';
-        horizonLine.style.boxShadow = '0 0 10px rgba(52, 211, 153, 0.8)';
-        reticle.style.borderColor = 'rgba(52, 211, 153, 0.9)';
-        reticleDot.style.backgroundColor = '#34d399';
-        levelLabel.textContent = 'LEVEL';
-        levelLabel.style.color = '#6ee7b7';
-        angleReadout.style.color = '#34d399';
-        headerDot.style.backgroundColor = '#34d399';
-        accentBorders.forEach(el => el.style.borderColor = 'rgba(110, 231, 183, 0.9)');
-      } else {
-        gimbalSquare.style.borderColor = '#22d3ee';
-        gimbalSquare.style.boxShadow = '0 0 30px rgba(34, 211, 238, 0.22)';
-        horizonLine.style.backgroundColor = '#22d3ee';
-        horizonLine.style.boxShadow = '0 0 8px rgba(34, 211, 238, 0.7)';
-        reticle.style.borderColor = 'rgba(34, 211, 238, 0.8)';
-        reticleDot.style.backgroundColor = '#22d3ee';
-        levelLabel.textContent = 'TILTED';
-        levelLabel.style.color = 'rgba(103, 232, 249, 0.85)';
-        angleReadout.style.color = '#38bdf8';
-        headerDot.style.backgroundColor = '#22d3ee';
-        accentBorders.forEach(el => el.style.borderColor = 'rgba(103, 232, 249, 0.8)');
+    // -------------------------------------------------------------------------
+    // 6. UI CONTROLS & DRAWER
+    // -------------------------------------------------------------------------
+    enableSensorsBtn.addEventListener('click', enableAllSensors);
+
+    calibrateBtn.addEventListener('click', () => {
+      zeroYaw = rawYaw;
+      zeroPitch = rawPitch;
+      zeroRoll = rawRoll;
+      showToast('Calibrated to 0°');
+    });
+
+    drawerToggleBtn.addEventListener('click', () => {
+      const isCollapsed = drawerContent.classList.toggle('collapsed');
+      drawerToggleBtn.setAttribute('aria-expanded', String(!isCollapsed));
+      drawerChevron.style.transform = isCollapsed ? 'rotate(0deg)' : 'rotate(180deg)';
+    });
+
+    qualityBtn.addEventListener('click', () => {
+      highQuality = !highQuality;
+      qualityBtn.textContent = highQuality ? 'Quality: High' : 'Quality: Fast';
+      resizeCanvas();
+      showToast(highQuality ? 'High ray-trace quality' : 'Fast mobile quality');
+    });
+
+    simToggleBtn.addEventListener('click', () => {
+      forceManualSim = !forceManualSim;
+      if (forceManualSim) {
+        rawYaw = parseFloat(simYaw.value) || 0;
+        rawPitch = parseFloat(simPitch.value) || 0;
+        rawRoll = parseFloat(simRoll.value) || 0;
       }
+      updateStatusUI();
+    });
+
+    function onSimInput() {
+      forceManualSim = true;
+      rawYaw = parseFloat(simYaw.value) || 0;
+      rawPitch = parseFloat(simPitch.value) || 0;
+      rawRoll = parseFloat(simRoll.value) || 0;
+      simYawVal.textContent = `${rawYaw.toFixed(0)}°`;
+      simPitchVal.textContent = `${rawPitch.toFixed(0)}°`;
+      simRollVal.textContent = `${rawRoll.toFixed(0)}°`;
+      updateStatusUI();
     }
 
-    /**
-     * Updates the always-visible diagnostic readout.
-     */
-    function updateDiagnostics() {
-      const fmt = (v) => (typeof v === 'number' ? v.toFixed(1) : '--');
+    simYaw.addEventListener('input', onSimInput);
+    simPitch.addEventListener('input', onSimInput);
+    simRoll.addEventListener('input', onSimInput);
+
+    zeroSimBtn.addEventListener('click', () => {
+      simYaw.value = 0; simPitch.value = 0; simRoll.value = 0;
+      simYawVal.textContent = '0°'; simPitchVal.textContent = '0°'; simRollVal.textContent = '0°';
+      rawYaw = 0; rawPitch = 0; rawRoll = 0;
+      zeroYaw = 0; zeroPitch = 0; zeroRoll = 0;
+      showToast('Axes zeroed');
+    });
+
+    diagToggleBtn.addEventListener('click', () => {
+      diagPanel.classList.toggle('hidden');
+    });
+
+    // -------------------------------------------------------------------------
+    // 7. MAIN RENDER LOOP
+    // -------------------------------------------------------------------------
+    const startTime = performance.now();
+
+    function render() {
+      const elapsed = (performance.now() - startTime) * 0.001;
+
+      // Smooth orbit camera
+      camAzimuth += (targetAzimuth - camAzimuth) * 0.14;
+      camElevation += (targetElevation - camElevation) * 0.14;
+
+      // Compute calibrated & smoothed 3-axis angles
+      const tYaw = rawYaw - zeroYaw;
+      const tPitch = rawPitch - zeroPitch;
+      const tRoll = rawRoll - zeroRoll;
+
+      smoothYaw = lerpAngleDeg(smoothYaw, tYaw, SMOOTHING);
+      smoothPitch = lerpAngleDeg(smoothPitch, tPitch, SMOOTHING);
+      smoothRoll = lerpAngleDeg(smoothRoll, tRoll, SMOOTHING);
+
+      // Normalize displayed yaw to [-180, 180]
+      const dispYaw = ((smoothYaw + 540) % 360) - 180;
+      const isLevel = Math.abs(smoothPitch) <= LEVEL_TOLERANCE && Math.abs(smoothRoll) <= LEVEL_TOLERANCE;
+
+      // Update HUD text
+      readoutYaw.textContent = `${dispYaw.toFixed(1)}°`;
+      readoutPitch.textContent = `${smoothPitch.toFixed(1)}°`;
+      readoutRoll.textContent = `${smoothRoll.toFixed(1)}°`;
+
+      if (isLevel) {
+        levelDot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-400 shadow-[0_0_10px_rgba(52,211,153,0.85)] transition-colors duration-200';
+        levelStateText.textContent = 'LEVEL • 3-AXIS LOCK';
+        levelStateText.className = 'text-[10px] font-mono text-emerald-300/90 leading-tight';
+      } else {
+        levelDot.className = 'w-2.5 h-2.5 rounded-full bg-cyan-400 shadow-[0_0_10px_rgba(34,211,238,0.8)] transition-colors duration-200';
+        levelStateText.textContent = 'ACTIVE • STABILIZING';
+        levelStateText.className = 'text-[10px] font-mono text-cyan-300/90 leading-tight';
+      }
+
+      // Diagnostics counts
       cntOrient.textContent = String(counts.orient);
       cntOrientAbs.textContent = String(counts.orientAbs);
       cntMotion.textContent = String(counts.motion);
       cntAccelAPI.textContent = String(counts.accelAPI);
-      diagOrient.textContent = `${fmt(lastAlpha)}, ${fmt(lastBeta)}, ${fmt(lastGamma)}`;
-      diagAccel.textContent = `${fmt(lastAx)}, ${fmt(lastAy)}, ${fmt(lastAz)}`;
+
+      // Update WebGL uniforms & draw
+      gl.uniform2f(uResolution, canvas.width, canvas.height);
+      gl.uniform1f(uTime, elapsed);
+      gl.uniform3f(uGimbalAngles, smoothPitch * DEG_TO_RAD, smoothYaw * DEG_TO_RAD, smoothRoll * DEG_TO_RAD);
+      gl.uniform2f(uCamOrbit, camAzimuth, camElevation);
+      gl.uniform1f(uCamDist, camDist);
+      gl.uniform1f(uIsLevel, isLevel ? 1.0 : 0.0);
+      gl.uniform1i(uHighQuality, highQuality ? 1 : 0);
+
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      requestAnimationFrame(render);
     }
 
-    /**
-     * Main 60fps animation loop.
-     */
-    function animate() {
-      const targetAngle = rawAngle - zeroOffset;
-      smoothedAngle += (targetAngle - smoothedAngle) * SMOOTHING;
-      const displayAngle = Math.abs(smoothedAngle) < 0.05 ? 0 : smoothedAngle;
-
-      // Counter-rotate the 2D square to stay level
-      gimbalSquare.style.transform = `rotate(${(-displayAngle).toFixed(2)}deg)`;
-
-      // Readout
-      const sign = displayAngle > 0.05 ? '+' : displayAngle < -0.05 ? '-' : '';
-      angleReadout.textContent = `${sign}${Math.abs(displayAngle).toFixed(1)}`;
-
-      const isLevel = Math.abs(displayAngle) <= LEVEL_THRESHOLD;
-      applyLevelTheme(isLevel);
-      directionText.textContent = isLevel
-        ? 'PERFECTLY LEVEL'
-        : (displayAngle > 0 ? 'TILTED RIGHT' : 'TILTED LEFT');
-
-      updateDiagnostics();
-      requestAnimationFrame(animate);
-    }
-
-    // Event Listeners
-    sensorBtn.addEventListener('click', enableAllSensors);
-
-    calibrateBtn.addEventListener('click', () => {
-      zeroOffset = rawAngle;
-      offsetText.textContent = `ZERO: ${zeroOffset.toFixed(1)}°`;
-      showMessage(`Calibrated! Current angle (${zeroOffset.toFixed(1)}°) set as 0.0° level.`);
-    });
-
-    rollSlider.addEventListener('input', (e) => {
-      manualOverride = true;
-      rawAngle = parseFloat(e.target.value) || 0;
-      updateStatusUI();
-    });
-
-    resetSimBtn.addEventListener('click', () => {
-      rollSlider.value = 0;
-      rawAngle = 0;
-      zeroOffset = 0;
-      manualOverride = false;
-      offsetText.textContent = 'ZERO: 0.0°';
-      hideMessage();
-      updateStatusUI();
-    });
-
-    // Startup on Load
+    // -------------------------------------------------------------------------
+    // 8. STARTUP
+    // -------------------------------------------------------------------------
     window.addEventListener('load', () => {
-      // Populate static diagnostic info
       diagHttps.textContent = window.isSecureContext ? 'TRUE' : 'FALSE';
-      diagHttps.className = window.isSecureContext ? 'text-emerald-400' : 'text-rose-400';
-      const ua = navigator.userAgent || '';
-      diagUA.textContent = ua.length > 52 ? ua.slice(0, 52) + '…' : ua;
+      diagHttps.className = window.isSecureContext ? 'font-bold text-emerald-400' : 'font-bold text-rose-400';
 
-      // Auto-start all sensors on Android / browsers without iOS requestPermission
       const needsPrompt =
         (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') ||
         (typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function');
@@ -707,7 +1175,7 @@ html
         updateStatusUI();
       }
 
-      animate();
+      requestAnimationFrame(render);
     });
   </script>
 </body>
