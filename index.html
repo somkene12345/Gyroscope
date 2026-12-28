@@ -1,3 +1,4 @@
+html
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -6,7 +7,7 @@
   <title>2D Gimbal Level</title>
   <!-- Tailwind CSS -->
   <script src="https://cdn.tailwindcss.com"></script>
-  <!-- Inter Font -->
+  <!-- Inter & JetBrains Mono Fonts -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
@@ -25,9 +26,8 @@
   </script>
 
   <style>
-    /* Custom base styling and dark mode polish */
     html, body {
-      height: 100%;
+      min-height: 100%;
       margin: 0;
       padding: 0;
       background-color: #090d16;
@@ -44,7 +44,7 @@
       background-size: 20% 20%;
     }
 
-    /* Smooth hardware-accelerated rotation */
+    /* Hardware-accelerated rotation */
     .gimbal-square {
       will-change: transform;
       transform-origin: center center;
@@ -75,11 +75,6 @@
       background: #38bdf8;
       border: 2px solid #0f172a;
       box-shadow: 0 0 12px rgba(56, 189, 248, 0.5);
-      transition: transform 0.15s ease, background-color 0.2s ease, box-shadow 0.2s ease;
-    }
-
-    input[type="range"].gimbal-slider::-webkit-slider-thumb:active {
-      transform: scale(1.15);
     }
 
     input[type="range"].gimbal-slider::-moz-range-track {
@@ -108,73 +103,69 @@
         <span class="inline-block w-2.5 h-2.5 rounded-full bg-cyan-400 transition-colors duration-300" id="headerDot"></span>
         Gimbal Level
       </h1>
-      <p class="text-xs text-slate-400">2D Horizon-Locked Square</p>
+      <p class="text-xs text-slate-400">2D Horizon-Locked • Multi-Sensor</p>
     </div>
 
-    <!-- Status Badge -->
+    <!-- Active Source Badge -->
     <div id="statusBadge" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium bg-slate-800/90 border border-slate-700 text-slate-300 transition-all duration-300">
       <span id="statusDot" class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
-      <span id="statusText">Simulation Mode</span>
+      <span id="statusText">Waiting for Sensor</span>
     </div>
   </header>
 
   <!-- Main Gimbal Viewport -->
-  <main class="flex-1 w-full max-w-md flex flex-col items-center justify-center my-4">
+  <main class="flex-1 w-full max-w-md flex flex-col items-center justify-center my-3">
     <!-- Outer Fixed Reference Ring -->
-    <div class="relative w-72 h-72 sm:w-80 sm:h-80 flex items-center justify-center rounded-full border border-slate-800/90 bg-slate-900/40 shadow-[inset_0_0_40px_rgba(0,0,0,0.6)]">
-      
-      <!-- Degree Tick Marks on Outer Ring (Fixed to Device Frame) -->
+    <div class="relative w-64 h-64 sm:w-72 sm:h-72 flex items-center justify-center rounded-full border border-slate-800/90 bg-slate-900/40 shadow-[inset_0_0_40px_rgba(0,0,0,0.6)]">
+
+      <!-- Degree Tick Marks (Fixed to Device Frame) -->
       <div class="absolute inset-0 pointer-events-none">
-        <!-- Top 0° marker -->
         <div class="absolute top-1 left-1/2 -translate-x-1/2 w-0.5 h-3 bg-slate-500 rounded-full"></div>
-        <!-- Bottom 0° marker -->
         <div class="absolute bottom-1 left-1/2 -translate-x-1/2 w-0.5 h-3 bg-slate-500 rounded-full"></div>
-        <!-- Left 90° marker -->
         <div class="absolute left-1 top-1/2 -translate-y-1/2 h-0.5 w-3 bg-slate-500 rounded-full"></div>
-        <!-- Right 90° marker -->
         <div class="absolute right-1 top-1/2 -translate-y-1/2 h-0.5 w-3 bg-slate-500 rounded-full"></div>
       </div>
 
-      <!-- Fixed Center Reference Dot (Device Axis) -->
+      <!-- Fixed Center Reference Dot -->
       <div class="absolute w-3 h-3 rounded-full border-2 border-slate-400/70 z-20 pointer-events-none"></div>
 
       <!-- Counter-Rotating 2D Gimbal Square -->
       <div
         id="gimbalSquare"
-        class="gimbal-square relative w-48 h-48 sm:w-52 sm:h-52 rounded-2xl border-2 border-cyan-400 bg-slate-900/75 backdrop-blur-sm gimbal-grid shadow-[0_0_30px_rgba(34,211,238,0.22)] flex items-center justify-center overflow-hidden transition-colors duration-200"
+        class="gimbal-square relative w-44 h-44 sm:w-48 sm:h-48 rounded-2xl border-2 border-cyan-400 bg-slate-900/75 backdrop-blur-sm gimbal-grid shadow-[0_0_30px_rgba(34,211,238,0.22)] flex items-center justify-center overflow-hidden transition-colors duration-200"
       >
-        <!-- Corner Brackets for Precision Instrument Look -->
+        <!-- Corner Brackets -->
         <div class="accent-border absolute top-2 left-2 w-4 h-4 border-t-2 border-l-2 border-cyan-300/80 rounded-tl-md transition-colors duration-200"></div>
         <div class="accent-border absolute top-2 right-2 w-4 h-4 border-t-2 border-r-2 border-cyan-300/80 rounded-tr-md transition-colors duration-200"></div>
         <div class="accent-border absolute bottom-2 left-2 w-4 h-4 border-b-2 border-l-2 border-cyan-300/80 rounded-bl-md transition-colors duration-200"></div>
         <div class="accent-border absolute bottom-2 right-2 w-4 h-4 border-b-2 border-r-2 border-cyan-300/80 rounded-br-md transition-colors duration-200"></div>
 
-        <!-- Subtle Horizon Line -->
+        <!-- Horizon Line -->
         <div id="horizonLine" class="absolute w-full h-0.5 bg-cyan-400/90 shadow-[0_0_8px_rgba(34,211,238,0.7)] transition-colors duration-200"></div>
 
         <!-- Vertical Crosshair -->
         <div class="absolute h-full w-px bg-slate-400/25"></div>
 
-        <!-- Center Crosshair Reticle -->
+        <!-- Center Reticle -->
         <div id="reticle" class="relative z-10 w-8 h-8 rounded-full border border-cyan-400/80 flex items-center justify-center transition-colors duration-200">
           <div id="reticleDot" class="w-1.5 h-1.5 rounded-full bg-cyan-400 transition-colors duration-200"></div>
         </div>
 
-        <!-- Inner "LEVEL" Stamp -->
+        <!-- Level Stamp -->
         <span
           id="levelLabel"
           class="absolute bottom-3 text-[10px] font-mono font-bold tracking-[0.25em] uppercase text-cyan-300/80 transition-colors duration-200"
         >
-          TILTED
+          LEVEL
         </span>
       </div>
     </div>
 
     <!-- Live Telemetry Readout -->
-    <div class="mt-6 w-full flex flex-col items-center">
+    <div class="mt-4 w-full flex flex-col items-center">
       <div class="flex items-baseline gap-1 font-mono">
-        <span id="angleReadout" class="text-5xl sm:text-6xl font-bold tracking-tight text-cyan-400 transition-colors duration-200">0.0</span>
-        <span class="text-2xl sm:text-3xl font-semibold text-slate-400">°</span>
+        <span id="angleReadout" class="text-5xl font-bold tracking-tight text-emerald-400 transition-colors duration-200">0.0</span>
+        <span class="text-2xl font-semibold text-slate-400">°</span>
       </div>
       <div class="mt-1 flex items-center gap-2 text-xs text-slate-400 font-mono">
         <span id="directionText">PERFECTLY LEVEL</span>
@@ -184,25 +175,25 @@
     </div>
   </main>
 
-  <!-- Bottom Controls Card -->
-  <section class="w-full max-w-md bg-slate-900/90 border border-slate-800 rounded-2xl p-4 sm:p-5 shadow-xl space-y-4">
+  <!-- Bottom Controls & Always-Visible Diagnostic Log -->
+  <section class="w-full max-w-md bg-slate-900/90 border border-slate-800 rounded-2xl p-4 shadow-xl space-y-3">
     <!-- Action Buttons -->
-    <div class="grid grid-cols-2 gap-3">
+    <div class="grid grid-cols-2 gap-2.5">
       <button
         id="sensorBtn"
         type="button"
-        class="flex items-center justify-center gap-2 py-3 px-4 rounded-xl text-sm font-semibold bg-cyan-500 hover:bg-cyan-400 active:scale-[0.98] text-slate-950 shadow-lg shadow-cyan-500/20 transition-all cursor-pointer"
+        class="flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-sm font-semibold bg-cyan-500 hover:bg-cyan-400 active:scale-[0.98] text-slate-950 shadow-lg shadow-cyan-500/20 transition-all cursor-pointer"
       >
         <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
           <path stroke-linecap="round" stroke-linejoin="round" d="M12 3v2m0 14v2m9-9h-2M5 12H3m15.364-6.364-1.414 1.414M7.05 16.95l-1.414 1.414m12.728 0-1.414-1.414M7.05 7.05 5.636 5.636M12 8a4 4 0 100 8 4 4 0 000-8z" />
         </svg>
-        <span id="sensorBtnText">Enable Sensors</span>
+        <span id="sensorBtnText">Retry Sensors</span>
       </button>
 
       <button
         id="calibrateBtn"
         type="button"
-        class="flex items-center justify-center gap-2 py-3 px-4 rounded-xl text-sm font-semibold bg-slate-800 hover:bg-slate-700 active:scale-[0.98] text-slate-100 border border-slate-700 transition-all cursor-pointer"
+        class="flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-sm font-semibold bg-slate-800 hover:bg-slate-700 active:scale-[0.98] text-slate-100 border border-slate-700 transition-all cursor-pointer"
       >
         <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
           <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
@@ -211,18 +202,17 @@
       </button>
     </div>
 
-    <!-- Desktop / Manual Fallback Slider -->
-    <div id="sliderContainer" class="pt-1 space-y-2">
+    <!-- Manual Roll Simulation Slider -->
+    <div class="pt-0.5 space-y-1.5">
       <div class="flex items-center justify-between text-xs">
         <label for="rollSlider" class="font-medium text-slate-300 flex items-center gap-1.5">
           <span>Manual Roll Simulation</span>
-          <span class="px-1.5 py-0.5 rounded bg-slate-800 text-[10px] text-slate-400 font-mono">DESKTOP</span>
         </label>
         <button id="resetSimBtn" type="button" class="text-cyan-400 hover:text-cyan-300 font-mono text-[11px] underline underline-offset-2 cursor-pointer">
           Reset 0°
         </button>
       </div>
-      <div class="flex items-center gap-3">
+      <div class="flex items-center gap-2.5">
         <span class="text-[11px] font-mono text-slate-500 w-7 text-right">-90°</span>
         <input
           id="rollSlider"
@@ -237,45 +227,59 @@
       </div>
     </div>
 
-    <!-- Feedback / Error Banner (no alert() used) -->
-    <div id="messageBox" class="hidden rounded-xl px-3 py-2 text-xs bg-slate-800/80 border border-slate-700 text-slate-300 text-center"></div>
+    <!-- Feedback Banner -->
+    <div id="messageBox" class="hidden rounded-xl px-3 py-1.5 text-xs bg-slate-800/80 border border-slate-700 text-slate-300 text-center"></div>
 
-    <!-- Compact Toggleable Sensor Diagnostics Bar -->
-    <div class="pt-2 border-t border-slate-800/80">
-      <button
-        id="diagToggleBtn"
-        type="button"
-        class="w-full flex items-center justify-between text-[11px] font-mono text-slate-400 hover:text-slate-200 transition-colors cursor-pointer"
-      >
-        <span class="flex items-center gap-2">
-          <span class="uppercase tracking-wider">Sensor Diagnostics</span>
-          <span id="diagStatusBadge" class="px-1.5 py-0.5 rounded bg-slate-800 border border-slate-700 text-[10px] text-amber-300">Waiting</span>
-        </span>
-        <span id="diagToggleIcon" class="text-slate-500">▾</span>
-      </button>
+    <!-- ALWAYS-VISIBLE Compact Diagnostic Log Box -->
+    <div class="p-3 rounded-xl bg-slate-950 border border-slate-800 font-mono text-[10px] sm:text-[11px] leading-relaxed text-slate-300 space-y-1.5">
+      <div class="flex items-center justify-between border-b border-slate-800 pb-1">
+        <span class="font-bold text-slate-100 uppercase tracking-wider">Diagnostic Log</span>
+        <span id="diagActiveSource" class="px-1.5 py-0.5 rounded bg-slate-800 text-amber-300 text-[10px]">NONE</span>
+      </div>
 
-      <div id="diagPanel" class="mt-2.5 p-2.5 rounded-xl bg-slate-950/70 border border-slate-800/90 font-mono text-[10px] sm:text-[11px] text-slate-400 space-y-1.5">
-        <div class="flex items-center justify-between">
-          <span>Orientation (α/β/γ):</span>
-          <span id="diagOrient" class="text-slate-200">--, --, --</span>
+      <div class="flex items-center justify-between">
+        <span class="text-slate-400">isSecureContext:</span>
+        <strong id="diagHttps" class="text-slate-200">--</strong>
+      </div>
+
+      <div class="truncate">
+        <span class="text-slate-400">UA: </span>
+        <span id="diagUA" class="text-slate-300">--</span>
+      </div>
+
+      <div class="grid grid-cols-2 gap-x-3 gap-y-0.5 pt-1 border-t border-slate-800/80">
+        <div>orient: <strong id="cntOrient" class="text-cyan-400">0</strong></div>
+        <div>orientAbs: <strong id="cntOrientAbs" class="text-cyan-400">0</strong></div>
+        <div>motion: <strong id="cntMotion" class="text-cyan-400">0</strong></div>
+        <div>accelAPI: <strong id="cntAccelAPI" class="text-cyan-400">0</strong></div>
+      </div>
+
+      <div class="pt-1 border-t border-slate-800/80 space-y-0.5">
+        <div class="flex justify-between">
+          <span class="text-slate-400">α / β / γ:</span>
+          <span id="diagOrient" class="text-emerald-300">--, --, --</span>
         </div>
-        <div class="flex items-center justify-between">
-          <span>Accel (ax/ay/az):</span>
-          <span id="diagAccel" class="text-slate-200">--, --, --</span>
+        <div class="flex justify-between">
+          <span class="text-slate-400">ax / ay / az:</span>
+          <span id="diagAccel" class="text-cyan-300">--, --, --</span>
         </div>
-        <div class="flex items-center justify-between pt-1 border-t border-slate-800/80">
-          <span>Secure (HTTPS): <strong id="diagHttps" class="text-slate-200">--</strong></span>
-          <span>Events: <strong id="diagEvents" class="text-cyan-400">0</strong></span>
-        </div>
+      </div>
+
+      <div class="pt-1 border-t border-slate-800/80">
+        <span class="text-slate-400">Error: </span>
+        <span id="diagError" class="text-rose-400 break-words">None</span>
       </div>
     </div>
   </section>
 
   <script>
     /**
-     * 2D Gimbal Level Application
-     * Listens to deviceorientation, deviceorientationabsolute, and devicemotion
-     * (accelerometer gravity fallback) with smooth low-pass filtering.
+     * 2D Gimbal Level - Android 13 / Samsung Chrome Multi-Sensor Edition
+     * Listens to:
+     *   1. deviceorientation
+     *   2. deviceorientationabsolute
+     *   3. devicemotion (accelerationIncludingGravity -> Math.atan2(x, y))
+     *   4. Generic Sensor API: new Accelerometer({ frequency: 60 })
      */
 
     // DOM Elements
@@ -300,314 +304,298 @@
     const accentBorders = document.querySelectorAll('.accent-border');
 
     // Diagnostics DOM Elements
-    const diagToggleBtn = document.getElementById('diagToggleBtn');
-    const diagToggleIcon = document.getElementById('diagToggleIcon');
-    const diagPanel = document.getElementById('diagPanel');
-    const diagStatusBadge = document.getElementById('diagStatusBadge');
+    const diagActiveSource = document.getElementById('diagActiveSource');
+    const diagHttps = document.getElementById('diagHttps');
+    const diagUA = document.getElementById('diagUA');
+    const cntOrient = document.getElementById('cntOrient');
+    const cntOrientAbs = document.getElementById('cntOrientAbs');
+    const cntMotion = document.getElementById('cntMotion');
+    const cntAccelAPI = document.getElementById('cntAccelAPI');
     const diagOrient = document.getElementById('diagOrient');
     const diagAccel = document.getElementById('diagAccel');
-    const diagHttps = document.getElementById('diagHttps');
-    const diagEvents = document.getElementById('diagEvents');
+    const diagError = document.getElementById('diagError');
 
-    // Application State
-    let useLiveSensors = false;
-    let listenersAttached = false;
+    // State
+    let activeSource = null; // null | 'orientation' | 'orientationAbs' | 'motion' | 'accelAPI'
     let manualOverride = false;
-    let sensorSource = 'waiting'; // 'waiting' | 'orientation' | 'accelerometer' | 'blocked'
-    let eventCount = 0;
-    let lastOrientTimestamp = 0;
-    let rawAngle = 0;         // Raw roll angle in degrees
-    let zeroOffset = 0;       // Calibration offset in degrees
-    let smoothedAngle = 0;    // Current rendered (smoothed) angle
-    const SMOOTHING = 0.2;    // Low-pass filter factor (0 = frozen, 1 = instant)
-    const LEVEL_THRESHOLD = 1.5; // Degrees within which the square is considered level
+    let listenersAttached = false;
+    let accelSensorInstance = null;
 
-    // Live raw telemetry for diagnostics
+    // Event Counters
+    let counts = {
+      orient: 0,
+      orientAbs: 0,
+      motion: 0,
+      accelAPI: 0,
+    };
+
+    // Raw Telemetry
     let lastAlpha = null, lastBeta = null, lastGamma = null;
     let lastAx = null, lastAy = null, lastAz = null;
-     * Updates the status badge to reflect Live Sensor vs. Simulation mode.
+    let lastError = 'None';
+
+    // Gimbal Math State
+    let rawAngle = 0;
+    let zeroOffset = 0;
+    let smoothedAngle = 0;
+    const SMOOTHING = 0.22;
+    const LEVEL_THRESHOLD = 1.5;
+
+    /**
+     * Shows a subtle message banner (never uses alert()).
      */
-    function updateStatusUI() {
-      if (useLiveSensors) {
-        statusDot.className = 'w-2 h-2 rounded-full bg-emerald-400';
-        statusText.textContent = 'Live Gyroscope';
-        statusBadge.className = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium bg-emerald-950/50 border border-emerald-500/40 text-emerald-300 transition-all duration-300';
-        sensorBtnText.textContent = 'Use Manual Slider';
-        sensorBtn.className = 'flex items-center justify-center gap-2 py-3 px-4 rounded-xl text-sm font-semibold bg-slate-800 hover:bg-slate-700 active:scale-[0.98] text-emerald-300 border border-emerald-500/40 transition-all cursor-pointer';
+    function showMessage(text, isError = false) {
+      messageBox.textContent = text;
+      messageBox.classList.remove('hidden', 'text-rose-300', 'border-rose-500/40', 'bg-rose-950/40', 'text-slate-300', 'border-slate-700', 'bg-slate-800/80');
+      if (isError) {
+        messageBox.classList.add('text-rose-300', 'border-rose-500/40', 'bg-rose-950/40');
       } else {
-        statusDot.className = 'w-2 h-2 rounded-full bg-amber-400 animate-pulse';
-        statusText.textContent = 'Simulation Mode';
-        statusBadge.className = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium bg-slate-800/90 border border-slate-700 text-slate-300 transition-all duration-300';
-        sensorBtnText.textContent = 'Enable Gyroscope';
-        sensorBtn.className = 'flex items-center justify-center gap-2 py-3 px-4 rounded-xl text-sm font-semibold bg-cyan-500 hover:bg-cyan-400 active:scale-[0.98] text-slate-950 shadow-lg shadow-cyan-500/20 transition-all cursor-pointer';
+        messageBox.classList.add('text-slate-300', 'border-slate-700', 'bg-slate-800/80');
       }
     }
 
-    /**
-     * Updates the status badge to reflect Live Sensor vs. Simulation mode.
-     */
-    function updateStatusUI() {
-      if (useLiveSensors) {
-        statusDot.className = 'w-2 h-2 rounded-full bg-emerald-400';
-        statusText.textContent = sensorSource === 'accelerometer' ? 'Live: Accelerometer' : 'Live: Orientation';
-        statusBadge.className = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium bg-emerald-950/50 border border-emerald-500/40 text-emerald-300 transition-all duration-300';
-        sensorBtnText.textContent = 'Sensors Active';
-        sensorBtn.className = 'flex items-center justify-center gap-2 py-3 px-4 rounded-xl text-sm font-semibold bg-slate-800 hover:bg-slate-700 active:scale-[0.98] text-emerald-300 border border-emerald-500/40 transition-all cursor-pointer';
-      } else {
-        statusDot.className = 'w-2 h-2 rounded-full bg-amber-400 animate-pulse';
-        statusText.textContent = 'Simulation Mode';
-        statusBadge.className = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium bg-slate-800/90 border border-slate-700 text-slate-300 transition-all duration-300';
-        sensorBtnText.textContent = 'Enable Sensors';
-        sensorBtn.className = 'flex items-center justify-center gap-2 py-3 px-4 rounded-xl text-sm font-semibold bg-cyan-500 hover:bg-cyan-400 active:scale-[0.98] text-slate-950 shadow-lg shadow-cyan-500/20 transition-all cursor-pointer';
-      }
-
-      // Update Diagnostics Badge
-      if (sensorSource === 'orientation') {
-        diagStatusBadge.textContent = 'Live: Orientation';
-        diagStatusBadge.className = 'px-1.5 py-0.5 rounded bg-emerald-950/60 border border-emerald-500/40 text-[10px] text-emerald-300';
-      } else if (sensorSource === 'accelerometer') {
-        diagStatusBadge.textContent = 'Live: Accelerometer';
-        diagStatusBadge.className = 'px-1.5 py-0.5 rounded bg-cyan-950/60 border border-cyan-500/40 text-[10px] text-cyan-300';
-      } else if (sensorSource === 'blocked') {
-        diagStatusBadge.textContent = 'Blocked / Unsupported';
-        diagStatusBadge.className = 'px-1.5 py-0.5 rounded bg-rose-950/60 border border-rose-500/40 text-[10px] text-rose-300';
-      } else {
-        diagStatusBadge.textContent = 'Waiting';
-        diagStatusBadge.className = 'px-1.5 py-0.5 rounded bg-slate-800 border border-slate-700 text-[10px] text-amber-300';
-      }
+    function hideMessage() {
+      messageBox.classList.add('hidden');
     }
 
     /**
-     * Returns the current screen rotation angle in degrees (0, 90, -90/270, 180).
+     * Records an error message into the always-visible Diagnostic Log.
+     */
+    function recordError(err) {
+      const msg = err && err.name ? `${err.name}: ${err.message || ''}` : String(err);
+      lastError = msg;
+      diagError.textContent = msg;
+    }
+
+    /**
+     * Gets current screen orientation angle in degrees.
      */
     function getScreenAngle() {
-      return (window.screen && window.screen.orientation && typeof window.screen.orientation.angle === 'number')
-        ? window.screen.orientation.angle
-        : (typeof window.orientation === 'number' ? window.orientation : 0);
+      if (window.screen && window.screen.orientation && typeof window.screen.orientation.angle === 'number') {
+        return window.screen.orientation.angle;
+      }
+      return typeof window.orientation === 'number' ? window.orientation : 0;
     }
 
     /**
-     * Extracts a reliable roll angle from DeviceOrientationEvent,
-     * accounting for screen orientation (portrait vs. landscape).
+     * Computes roll angle (-90° to 90°) from deviceorientation beta/gamma.
      */
-    function getRollAngle(event) {
-      const beta = typeof event.beta === 'number' ? event.beta : 0;   // front-to-back tilt (-180 to 180)
-      const gamma = typeof event.gamma === 'number' ? event.gamma : 0; // left-to-right tilt (-90 to 90)
+    function rollFromOrientation(beta, gamma) {
       const screenAngle = getScreenAngle();
+      let roll = typeof gamma === 'number' ? gamma : 0;
+      const b = typeof beta === 'number' ? beta : 0;
 
-      let roll = gamma;
-      if (screenAngle === 90) {
-        roll = -beta;
-      } else if (screenAngle === -90 || screenAngle === 270) {
-        roll = beta;
-      } else if (screenAngle === 180) {
-        roll = -gamma;
-      }
+      if (screenAngle === 90) roll = -b;
+      else if (screenAngle === -90 || screenAngle === 270) roll = b;
+      else if (screenAngle === 180) roll = -roll;
 
-      // Clamp to a practical gimbal range (-90° to 90°)
       return Math.max(-90, Math.min(90, roll));
     }
 
     /**
-     * Handles incoming deviceorientation / deviceorientationabsolute readings.
+     * Computes roll angle (-90° to 90°) from gravity vector (x, y) via Math.atan2.
+     */
+    function rollFromGravity(x, y) {
+      const rollRad = Math.atan2(x, y);
+      let rollDeg = -(rollRad * 180) / Math.PI;
+      const screenAngle = getScreenAngle();
+
+      if (screenAngle === 90) rollDeg += 90;
+      else if (screenAngle === -90 || screenAngle === 270) rollDeg -= 90;
+      else if (screenAngle === 180) rollDeg += 180;
+
+      while (rollDeg > 180) rollDeg -= 360;
+      while (rollDeg < -180) rollDeg += 360;
+
+      return Math.max(-90, Math.min(90, rollDeg));
+    }
+
+    /**
+     * Updates status badge UI based on active sensor source.
+     */
+    function updateStatusUI() {
+      if (manualOverride) {
+        statusDot.className = 'w-2 h-2 rounded-full bg-amber-400';
+        statusText.textContent = 'Manual Slider';
+        statusBadge.className = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium bg-slate-800/90 border border-slate-700 text-slate-300';
+        diagActiveSource.textContent = 'MANUAL';
+        diagActiveSource.className = 'px-1.5 py-0.5 rounded bg-slate-800 text-amber-300 text-[10px]';
+        return;
+      }
+
+      if (activeSource) {
+        const labels = {
+          orientation: 'Live: orient',
+          orientationAbs: 'Live: orientAbs',
+          motion: 'Live: motion',
+          accelAPI: 'Live: accelAPI',
+        };
+        statusDot.className = 'w-2 h-2 rounded-full bg-emerald-400';
+        statusText.textContent = labels[activeSource] || 'Live Sensor';
+        statusBadge.className = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium bg-emerald-950/50 border border-emerald-500/40 text-emerald-300';
+        diagActiveSource.textContent = activeSource.toUpperCase();
+        diagActiveSource.className = 'px-1.5 py-0.5 rounded bg-emerald-950/70 border border-emerald-500/40 text-emerald-300 text-[10px]';
+        sensorBtnText.textContent = 'Sensors Live';
+      } else {
+        statusDot.className = 'w-2 h-2 rounded-full bg-amber-400 animate-pulse';
+        statusText.textContent = 'Waiting for Sensor';
+        statusBadge.className = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium bg-slate-800/90 border border-slate-700 text-slate-300';
+        diagActiveSource.textContent = 'NONE';
+        diagActiveSource.className = 'px-1.5 py-0.5 rounded bg-slate-800 text-amber-300 text-[10px]';
+        sensorBtnText.textContent = 'Retry Sensors';
+      }
+    }
+
+    /**
+     * Source 1: deviceorientation
      */
     function handleOrientation(event) {
-      const hasValues = (typeof event.alpha === 'number') || (typeof event.beta === 'number') || (typeof event.gamma === 'number');
-      if (!hasValues) return;
+      const hasNum = typeof event.alpha === 'number' || typeof event.beta === 'number' || typeof event.gamma === 'number';
+      if (!hasNum) return;
 
+      counts.orient++;
       lastAlpha = typeof event.alpha === 'number' ? event.alpha : null;
       lastBeta = typeof event.beta === 'number' ? event.beta : null;
       lastGamma = typeof event.gamma === 'number' ? event.gamma : null;
 
-      eventCount++;
-      lastOrientTimestamp = Date.now();
-      sensorSource = 'orientation';
-
-      if (!manualOverride) {
-        useLiveSensors = true;
-        rawAngle = getRollAngle(event);
+      if (!activeSource) activeSource = 'orientation';
+      if (activeSource === 'orientation' && !manualOverride) {
+        rawAngle = rollFromOrientation(lastBeta, lastGamma);
       }
       updateStatusUI();
     }
 
     /**
-     * Handles devicemotion readings as a rock-solid accelerometer gravity fallback
-     * when orientation events don't fire or return null.
+     * Source 2: deviceorientationabsolute
+     */
+    function handleOrientationAbsolute(event) {
+      const hasNum = typeof event.alpha === 'number' || typeof event.beta === 'number' || typeof event.gamma === 'number';
+      if (!hasNum) return;
+
+      counts.orientAbs++;
+      lastAlpha = typeof event.alpha === 'number' ? event.alpha : null;
+      lastBeta = typeof event.beta === 'number' ? event.beta : null;
+      lastGamma = typeof event.gamma === 'number' ? event.gamma : null;
+
+      if (!activeSource) activeSource = 'orientationAbs';
+      if (activeSource === 'orientationAbs' && !manualOverride) {
+        rawAngle = rollFromOrientation(lastBeta, lastGamma);
+      }
+      updateStatusUI();
+    }
+
+    /**
+     * Source 3: devicemotion (accelerationIncludingGravity)
      */
     function handleMotion(event) {
       const acc = event.accelerationIncludingGravity;
-      if (!acc || (typeof acc.x !== 'number' && typeof acc.y !== 'number')) return;
+      if (!acc || typeof acc.x !== 'number' || typeof acc.y !== 'number') return;
 
-      lastAx = typeof acc.x === 'number' ? acc.x : 0;
-      lastAy = typeof acc.y === 'number' ? acc.y : 0;
-      lastAz = typeof acc.z === 'number' ? acc.z : 0;
-      eventCount++;
+      counts.motion++;
+      lastAx = acc.x;
+      lastAy = acc.y;
+      lastAz = typeof acc.z === 'number' ? acc.z : null;
 
-      // Use accelerometer if no fresh orientation event arrived in the last 600ms
-      const orientIsStale = (Date.now() - lastOrientTimestamp) > 600;
-      if (orientIsStale) {
-        sensorSource = 'accelerometer';
-        // Compute roll from gravity vector (x, y) adjusted for screen orientation
-        let rollRad = Math.atan2(lastAx, lastAy);
-        const screenAngle = getScreenAngle();
-        let rollDeg = -(rollRad * 180) / Math.PI;
-        if (screenAngle === 90) {
-          rollDeg += 90;
-        } else if (screenAngle === -90 || screenAngle === 270) {
-          rollDeg -= 90;
-        } else if (screenAngle === 180) {
-          rollDeg += 180;
+      if (!activeSource) activeSource = 'motion';
+      if (activeSource === 'motion' && !manualOverride) {
+        rawAngle = rollFromGravity(lastAx, lastAy);
+      }
+      updateStatusUI();
+    }
+
+    /**
+     * Source 4: Modern Generic Sensor API - new Accelerometer({ frequency: 60 })
+     */
+    function startGenericAccelerometer() {
+      if (typeof window.Accelerometer === 'undefined') {
+        if (lastError === 'None') {
+          recordError('Accelerometer API not supported in this browser.');
         }
-        // Normalize to -180..180 then clamp to -90..90
-        while (rollDeg > 180) rollDeg -= 360;
-        while (rollDeg < -180) rollDeg += 360;
+        return;
+      }
 
-        if (!manualOverride) {
-          useLiveSensors = true;
-          rawAngle = Math.max(-90, Math.min(90, rollDeg));
+      try {
+        if (accelSensorInstance) {
+          try { accelSensorInstance.stop(); } catch (_) {}
         }
-        updateStatusUI();
+
+        const sensor = new Accelerometer({ frequency: 60 });
+        accelSensorInstance = sensor;
+
+        sensor.addEventListener('reading', () => {
+          if (typeof sensor.x !== 'number' || typeof sensor.y !== 'number') return;
+
+          counts.accelAPI++;
+          lastAx = sensor.x;
+          lastAy = sensor.y;
+          lastAz = typeof sensor.z === 'number' ? sensor.z : null;
+
+          if (!activeSource) activeSource = 'accelAPI';
+          if (activeSource === 'accelAPI' && !manualOverride) {
+            rawAngle = rollFromGravity(lastAx, lastAy);
+          }
+          updateStatusUI();
+        });
+
+        sensor.addEventListener('error', (event) => {
+          recordError(event.error || 'Accelerometer error event fired');
+        });
+
+        sensor.start();
+      } catch (err) {
+        recordError(err);
       }
     }
 
     /**
-     * Attaches all three sensor listeners once.
+     * Attaches all legacy event listeners once.
      */
-    function attachSensorListeners() {
+    function attachLegacyListeners() {
       if (listenersAttached) return;
-      window.addEventListener('deviceorientation', handleOrientation, true);
-      window.addEventListener('deviceorientationabsolute', handleOrientation, true);
-      window.addEventListener('devicemotion', handleMotion, true);
-      listenersAttached = true;
+      try {
+        window.addEventListener('deviceorientation', handleOrientation, true);
+        window.addEventListener('deviceorientationabsolute', handleOrientationAbsolute, true);
+        window.addEventListener('devicemotion', handleMotion, true);
+        listenersAttached = true;
+      } catch (err) {
+        recordError(err);
+      }
     }
 
     /**
-     * Requests permission on iOS 13+ devices (both Orientation and Motion)
-     * inside the click handler and immediately starts listening on all devices.
+     * Full sensor startup (handles iOS 13+ permission prompts and Android/Generic Sensor API).
      */
-    async function enableGyroscope() {
+    async function enableAllSensors() {
       hideMessage();
       manualOverride = false;
-
-      const hasOrientation = typeof window.DeviceOrientationEvent !== 'undefined';
-      const hasMotion = typeof window.DeviceMotionEvent !== 'undefined';
-
-      if (!hasOrientation && !hasMotion) {
-        sensorSource = 'blocked';
-        updateStatusUI();
-        showMessage('Motion/Orientation sensors are not supported on this browser. Use the manual slider.', true);
-        return;
-      }
+      activeSource = null;
 
       if (!window.isSecureContext) {
-        showMessage('Sensors require HTTPS (secure context). Open this page over HTTPS on your phone.', true);
+        recordError('SecurityError: Page is not in a secure HTTPS context.');
+        showMessage('HTTPS required for sensors on Android Chrome.', true);
       }
 
       try {
-        let grantedAny = false;
-
-        // iOS 13+ explicit permission for DeviceOrientationEvent
-        if (hasOrientation && typeof DeviceOrientationEvent.requestPermission === 'function') {
-          const orientRes = await DeviceOrientationEvent.requestPermission();
-          if (orientRes === 'granted') grantedAny = true;
-        } else if (hasOrientation) {
-          grantedAny = true;
+        // iOS 13+ explicit permissions if present
+        if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
+          const res = await DeviceOrientationEvent.requestPermission();
+          if (res !== 'granted') recordError('NotAllowedError: Orientation permission denied');
         }
-
-        // iOS 13+ explicit permission for DeviceMotionEvent
-        if (hasMotion && typeof DeviceMotionEvent.requestPermission === 'function') {
-          const motionRes = await DeviceMotionEvent.requestPermission();
-          if (motionRes === 'granted') grantedAny = true;
-        } else if (hasMotion) {
-          grantedAny = true;
+        if (typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function') {
+          const res = await DeviceMotionEvent.requestPermission();
+          if (res !== 'granted') recordError('NotAllowedError: Motion permission denied');
         }
-
-        if (!grantedAny) {
-          sensorSource = 'blocked';
-          updateStatusUI();
-          showMessage('Sensor permission denied. Allow Motion & Orientation Access in browser settings.', true);
-          return;
-        }
-
-        attachSensorListeners();
-        showMessage('Listening for orientation & motion sensors... Tilt your phone!');
       } catch (err) {
-        sensorSource = 'blocked';
-        updateStatusUI();
-        showMessage('Could not access sensors. Check HTTPS/iframe permissions or use the manual slider.', true);
-      }
-    }
-
-    /**
-     * Updates the compact diagnostics panel values.
-     */
-    function updateDiagnostics() {
-      const fmt = (v) => (typeof v === 'number' ? v.toFixed(1) : '--');
-      diagOrient.textContent = `${fmt(lastAlpha)}, ${fmt(lastBeta)}, ${fmt(lastGamma)}`;
-      diagAccel.textContent = `${fmt(lastAx)}, ${fmt(lastAy)}, ${fmt(lastAz)}`;
-      diagEvents.textContent = String(eventCount);
-      diagHttps.textContent = window.isSecureContext ? 'YES' : 'NO';
-      diagHttps.className = window.isSecureContext ? 'text-emerald-400' : 'text-rose-400';
-    }
-
-      // Clamp to a practical gimbal range (-90° to 90°)
-      return Math.max(-90, Math.min(90, roll));
-    }
-
-    /**
-     * Handles incoming device orientation sensor readings.
-     */
-    function handleOrientation(event) {
-      if (!useLiveSensors) return;
-      if (event.gamma === null && event.beta === null) {
-        return;
-      }
-      rawAngle = getRollAngle(event);
-    }
-
-    /**
-     * Requests permission on iOS 13+ devices and attaches the orientation listener.
-     */
-    async function enableGyroscope() {
-      hideMessage();
-
-      if (typeof window.DeviceOrientationEvent === 'undefined') {
-        showMessage('DeviceOrientation sensors are not supported on this browser. Use the manual slider below.', true);
-        return;
+        recordError(err);
       }
 
-      try {
-        // iOS 13+ explicit permission flow
-        if (typeof DeviceOrientationEvent.requestPermission === 'function') {
-          const response = await DeviceOrientationEvent.requestPermission();
-          if (response !== 'granted') {
-            showMessage('Gyroscope permission denied. Staying in manual simulation mode.', true);
-            return;
-          }
-        }
-
-        window.addEventListener('deviceorientation', handleOrientation, true);
-        useLiveSensors = true;
-        updateStatusUI();
-        showMessage('Live gyroscope active! Tilt your phone to see the square stay level.');
-      } catch (err) {
-        showMessage('Could not access gyroscope sensors. Use the manual slider to test.', true);
-      }
-    }
-
-    /**
-     * Disables live sensor listening and returns to manual simulation mode.
-     */
-    function disableGyroscope() {
-      window.removeEventListener('deviceorientation', handleOrientation, true);
-      useLiveSensors = false;
-      rawAngle = parseFloat(rollSlider.value) || 0;
+      attachLegacyListeners();
+      startGenericAccelerometer();
       updateStatusUI();
-      showMessage('Switched back to manual simulation mode.');
     }
 
     /**
-     * Updates the visual theme (Emerald Green when level, Cyan otherwise).
+     * Applies emerald green theme when level (±1.5°), cyan otherwise.
      */
     function applyLevelTheme(isLevel) {
       if (isLevel) {
@@ -638,48 +626,45 @@
     }
 
     /**
-     * Main animation loop for smooth counter-rotation and telemetry updates.
+     * Updates the always-visible diagnostic readout.
+     */
+    function updateDiagnostics() {
+      const fmt = (v) => (typeof v === 'number' ? v.toFixed(1) : '--');
+      cntOrient.textContent = String(counts.orient);
+      cntOrientAbs.textContent = String(counts.orientAbs);
+      cntMotion.textContent = String(counts.motion);
+      cntAccelAPI.textContent = String(counts.accelAPI);
+      diagOrient.textContent = `${fmt(lastAlpha)}, ${fmt(lastBeta)}, ${fmt(lastGamma)}`;
+      diagAccel.textContent = `${fmt(lastAx)}, ${fmt(lastAy)}, ${fmt(lastAz)}`;
+    }
+
+    /**
+     * Main 60fps animation loop.
      */
     function animate() {
       const targetAngle = rawAngle - zeroOffset;
-
-      // Exponential smoothing for silky gimbal movement
       smoothedAngle += (targetAngle - smoothedAngle) * SMOOTHING;
-
-      // Snap tiny residual jitter to 0
       const displayAngle = Math.abs(smoothedAngle) < 0.05 ? 0 : smoothedAngle;
 
-      // Counter-rotate the square so it remains level with the horizon
+      // Counter-rotate the 2D square to stay level
       gimbalSquare.style.transform = `rotate(${(-displayAngle).toFixed(2)}deg)`;
 
-      // Update numeric readout
-      const formatted = Math.abs(displayAngle).toFixed(1);
+      // Readout
       const sign = displayAngle > 0.05 ? '+' : displayAngle < -0.05 ? '-' : '';
-      angleReadout.textContent = `${sign}${formatted}`;
+      angleReadout.textContent = `${sign}${Math.abs(displayAngle).toFixed(1)}`;
 
-      // Check level threshold
       const isLevel = Math.abs(displayAngle) <= LEVEL_THRESHOLD;
       applyLevelTheme(isLevel);
-
-      if (isLevel) {
-        directionText.textContent = 'PERFECTLY LEVEL';
-      } else {
-        directionText.textContent = displayAngle > 0 ? 'TILTED RIGHT' : 'TILTED LEFT';
-      }
+      directionText.textContent = isLevel
+        ? 'PERFECTLY LEVEL'
+        : (displayAngle > 0 ? 'TILTED RIGHT' : 'TILTED LEFT');
 
       updateDiagnostics();
       requestAnimationFrame(animate);
     }
 
     // Event Listeners
-    sensorBtn.addEventListener('click', () => {
-      enableGyroscope();
-    });
-
-    diagToggleBtn.addEventListener('click', () => {
-      const isHidden = diagPanel.classList.toggle('hidden');
-      diagToggleIcon.textContent = isHidden ? '▸' : '▾';
-    });
+    sensorBtn.addEventListener('click', enableAllSensors);
 
     calibrateBtn.addEventListener('click', () => {
       zeroOffset = rawAngle;
@@ -689,7 +674,6 @@
 
     rollSlider.addEventListener('input', (e) => {
       manualOverride = true;
-      useLiveSensors = false;
       rawAngle = parseFloat(e.target.value) || 0;
       updateStatusUI();
     });
@@ -701,19 +685,28 @@
       manualOverride = false;
       offsetText.textContent = 'ZERO: 0.0°';
       hideMessage();
+      updateStatusUI();
     });
 
-    // Initialize UI, auto-attach on non-iOS browsers if possible, and start loop
+    // Startup on Load
     window.addEventListener('load', () => {
-      const needsPermissionPrompt =
+      // Populate static diagnostic info
+      diagHttps.textContent = window.isSecureContext ? 'TRUE' : 'FALSE';
+      diagHttps.className = window.isSecureContext ? 'text-emerald-400' : 'text-rose-400';
+      const ua = navigator.userAgent || '';
+      diagUA.textContent = ua.length > 52 ? ua.slice(0, 52) + '…' : ua;
+
+      // Auto-start all sensors on Android / browsers without iOS requestPermission
+      const needsPrompt =
         (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') ||
         (typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function');
 
-      if (!needsPermissionPrompt && (typeof DeviceOrientationEvent !== 'undefined' || typeof DeviceMotionEvent !== 'undefined')) {
-        attachSensorListeners();
+      if (!needsPrompt) {
+        enableAllSensors();
+      } else {
+        updateStatusUI();
       }
 
-      updateStatusUI();
       animate();
     });
   </script>
